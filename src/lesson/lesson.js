@@ -1324,6 +1324,7 @@ export class Lesson {
 	}
 
 	hideQuiz() {
+		this.hoverQuizChoice(null);
 		this.quiz = null;
 		this.quizHud.visible = false;
 		if (this.quizSpeaker) this.quizSpeaker.visible = false;
@@ -1741,6 +1742,21 @@ export class Lesson {
 		if (plate) plate.material.color.setHex(on ? 0x4a90d9 : 0x2f6fb3);
 	}
 
+	/** Gold-up the aimed quiz plate so the student sees which answer the ray is on. */
+	hoverQuizChoice(ui) {
+		const m = typeof ui === 'string' && /^quiz-(\d+)$/.exec(ui);
+		const idx = m ? +m[1] : -1;
+		for (let i = 0; i < (this.quizBtns || []).length; i++) {
+			const b = this.quizBtns[i];
+			const on = i === idx && b.visible;
+			const plate = b.userData?.plate;
+			const rim = b.userData?.rim;
+			if (plate) plate.material.color.setHex(on ? 0x5c4e8e : UI.quiz);
+			if (rim) rim.material.color.setHex(on ? 0xffe08a : UI.gold);
+			b.scale.setScalar(on ? 1.05 : 1);
+		}
+	}
+
 	/**
 	 * Squeeze pressed: take hold of whatever the pointer is on.
 	 * Trigger stays select/advance so the two verbs never collide.
@@ -2056,6 +2072,7 @@ export class Lesson {
 		} else {
 			this.hoverPart(this.grab ? this.grab.id : hit.partId ?? null);
 		}
+		this.hoverQuizChoice(this.quiz ? hit.ui : null);
 		this.updatePointers(controllers, ct, hitDist, perHand);
 		this.updateGrab(controllers);
 
