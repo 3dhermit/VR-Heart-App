@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import {
 	ClipBank,
+	buzz,
+	ding,
 	doneStems,
 	feedbackStems,
 	hudStems,
@@ -141,11 +143,6 @@ export class Lesson {
 
 	applyCardText(st) {
 		if (!st) return;
-		if (this.goal) {
-			this.goal.text = st.title || '';
-			this.goal.visible = !this._awaitIntro && !this.quiz;
-			this.goal.sync(() => liftText(this.goal, 18));
-		}
 		const card = this.scriptText(`${st.id}.${this.level}`, st.id);
 		if (card) this.prompt.set(card);
 		else this.prompt.set(`${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`);
@@ -223,18 +220,7 @@ export class Lesson {
 		this.promptSpeaker.visible = false;
 		this.prompt.group.add(this.promptSpeaker);
 		this.promptClip = [];
-		this.goal = makeText({
-			fontSize: promptText * 0.9,
-			maxWidth: panelW,
-			anchorX: 'center',
-			anchorY: 'bottom',
-			align: 'center',
-			color: UI.gold,
-			lineHeight: 1.2,
-		});
-		this.goal.renderOrder = 18;
-		this.goal.material.depthTest = false;
-		this.root.add(this.goal);
+		this.goal = null;
 		// Continue slab is gone: Next on the diamond is the only advance. Keep the mesh so
 		// pick/fade paths stay safe, but never show it.
 		const hudW = 0.088;
@@ -253,8 +239,9 @@ export class Lesson {
 		liftText(this.continueBtn.userData.caption, 32);
 		this.continueBtn.visible = false;
 		this.hudBtns = new THREE.Group();
-		// Player-space, not camera: a view-locked menu swims with every head micro-move.
-		this.hudBtns.position.set(0, 1.08, -0.5);
+		// Player-space, low and close so it sits on the desk, not in the heart.
+		this._hudHome = { x: 0, y: 0.86, z: -0.34 };
+		this.hudBtns.position.set(this._hudHome.x, this._hudHome.y, this._hudHome.z);
 		const hudY = 0;
 		const d = 0.038;
 		this.homeBtn = makeIconButton({ diameter: 0.04, icon: iconHome() });
@@ -316,7 +303,6 @@ export class Lesson {
 		// Face the seated player origin once. Do NOT copy head yaw each frame — that made
 		// the cards swing left/right with every look.
 		for (const head of this.uiParts) head.lookAt(0, eyeY, 0);
-		if (this.goal) this.goal.lookAt(0, eyeY, 0);
 
 		// World-locked lecture clip. Not tied to a step: the Play video plate is always available.
 		this.video = new VideoScreen({
@@ -998,9 +984,14 @@ export class Lesson {
 
 	trySeat(id) {
 		if (this.find.phase !== 'place') return false;
-		if (!this.model.nearHome(id)) return false;
+		if (!this.model.nearHome(id)) {
+			this.model.blinkRed(id);
+			buzz();
+			return false;
+		}
 		this.model.assemble(id);
-		this.model.flash(id, 0x2f8f4f);
+		this.model.markGreen(id);
+		ding();
 		this.updatePlaceRing();
 		this.say(`${this.partName(id)} — seated.`, OK);
 		const ids = this.coreIds();
@@ -1131,40 +1122,53 @@ export class Lesson {
 		if (this.continueBtn) this.continueBtn.visible = false;
 	}
 
-	/** Gold title + dark plate stacked above the heart AABB. */
+	/** Dark plate stacked above the heart AABB. */
 	placeInstructionCards() {
-		if (this._awaitIntro || this.quiz) {
-			if (this.goal) this.goal.visible = false;
-			return;
-		}
+		if (this._awaitIntro || this.quiz) return;
 		if (!this.model?.group) return;
-		if (this.goal) this.goal.visible = !!(this.goal.text || '').trim();
-		if (!this.prompt?.group.visible && !this.feedback?.group.visible && !this.goal?.visible) return;
+		if (!this.prompt?.group.visible && !this.feedback?.group.visible) return;
 		const box = new THREE.Box3().setFromObject(this.model.group);
 		const c = box.getCenter(new THREE.Vector3());
 		const ph = this.prompt.height || 0.04;
 		const fh = this.feedback.height || 0;
 		const gap = fh ? 0.012 : 0;
-		const goalH = 0.028;
-		const stack = goalH + 0.01 + ph + gap + fh;
+		const stack = ph + gap + fh;
 		const eye = this.camera.getWorldPosition(new THREE.Vector3());
 		const toward = eye.clone().sub(c);
 		toward.y = 0;
 		if (toward.lengthSq() < 1e-8) toward.set(0, 0, 1);
 		toward.normalize();
 		const pos = c.clone();
-		pos.y = box.max.y + 0.14 + stack;
+		pos.y = box.max.y + 0.1 + stack;
 		pos.addScaledVector(toward, 0.04);
 		this.player.worldToLocal(pos);
 		const x = pos.x;
 		const z = pos.z;
 		let y = pos.y;
-		if (this.goal) this.goal.position.set(x, y, z);
-		y -= goalH + 0.01;
 		this.prompt.group.position.set(x, y, z);
 		y -= ph + gap;
-		this.feedback.group.position.set(x, y - (fh ? 0 : 0), z);
-		if (fh) this.feedback.group.position.y = y;
+		this.feedback.group.position.set(x, y, z);
+	}
+
+	/** Home on the desk; if a heart part overlaps, slide down and toward the student. */
+	parkHud() {
+		if (!this.hudBtns || !this._hudHome) return;
+		const home = this._hudHome;
+		const pos = this.hudBtns.position;
+		pos.x += (home.x - pos.x) * 0.18;
+		pos.y += (home.y - pos.y) * 0.18;
+		pos.z += (home.z - pos.z) * 0.18;
+		if (!this.model?.group) return;
+		const heart = new THREE.Box3().setFromObject(this.model.group);
+		heart.expandByScalar(0.05);
+		for (let n = 0; n < 14; n++) {
+			const box = new THREE.Box3().setFromObject(this.hudBtns);
+			if (!box.intersectsBox(heart)) break;
+			pos.y -= 0.028;
+			pos.z += 0.018;
+			if (pos.y < 0.7) pos.y = 0.7;
+			if (pos.z > -0.2) pos.z = -0.2;
+		}
 	}
 
 	tweenFactor(to, dur) {
@@ -1496,6 +1500,7 @@ export class Lesson {
 			const expect = want[this.flow.i];
 			if (id === expect) {
 				this.model.flash(id, 0x2f8f4f);
+				ding();
 				this.flow.i += 1;
 				this.flow.misses = 0;
 				const hop = this.nextWaypointAfter(this.flow.i);
@@ -1511,6 +1516,7 @@ export class Lesson {
 			}
 			this.flow.misses += 1;
 			this.model.flash(id, 0xa33A2A);
+			buzz();
 			const prev = this.partName(want[Math.max(0, this.flow.i - 1)]);
 			const eye = this.camera.getWorldPosition(new THREE.Vector3());
 			if (this.isHiddenFromEye(expect, eye))
@@ -1534,6 +1540,7 @@ export class Lesson {
 			if (id === this.find.asked) {
 				this.model.assemble(id);
 				this.model.flash(id, 0x2f8f4f);
+				ding();
 				this.find.queue.shift();
 				this.fire('name-ok');
 				this.nextAsk();
@@ -1541,6 +1548,7 @@ export class Lesson {
 			}
 			this.find.misses += 1;
 			this.model.flash(id, 0xa33A2A);
+			buzz();
 			const eye = this.camera.getWorldPosition(new THREE.Vector3());
 			const want = this.find.asked;
 			// Speak in student-facing sentences built from lesson vocab, never from a raw registry
@@ -1927,6 +1935,7 @@ export class Lesson {
 		} else {
 			this.model.tickSnaps(dt);
 		}
+		this.model.tickMarks(dt);
 
 		if (this.video?.isOpen) this.video.update(dt);
 		this.tickIntro(dt);
@@ -1935,6 +1944,7 @@ export class Lesson {
 		this.placeContinueOnHeart();
 		this.placeInstructionCards();
 		this.parkPlaceRing();
+		this.parkHud();
 		if (this.quiz) this.placeQuizNearRA();
 		this.clearCardsFromHeart();
 

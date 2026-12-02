@@ -32,6 +32,8 @@ export class AnatomyModel {
 		this.mixer = null; // built in _bindClips(); drives every baked explode clip
 		this.clipDuration = 0; // all clips share one length; scrub time is a fraction of this
 		this.groupActions = []; // [{ node, action, members }] for the papillary bundle nodes
+		this.heldGreen = new Set();
+		this.blink = null;
 	}
 
 	static async load({ url, registry }) {
@@ -401,17 +403,58 @@ export class AnatomyModel {
 	}
 
 	highlight(id, on) {
+		if (this.heldGreen.has(id)) return;
 		const p = this.parts.get(id);
 		if (!p) return;
 		p.mat.emissive.setHex(on ? 0x1d3f66 : 0x000000);
 	}
 
-	/** Green/red answer feedback without changing the anatomical colour. */
-	flash(id, colorHex) {
+	markGreen(id) {
 		const p = this.parts.get(id);
 		if (!p) return;
-		p.mat.emissive.setHex(colorHex);
-		setTimeout(() => this.highlight(id, false), 700);
+		this.heldGreen.add(id);
+		if (this.blink?.id === id) this.blink = null;
+		p.mat.emissive.setHex(0x2f8f4f);
+	}
+
+	blinkRed(id) {
+		if (this.heldGreen.has(id)) return;
+		const p = this.parts.get(id);
+		if (!p) return;
+		this.blink = { id, t: 0, dur: 0.9, period: 0.12 };
+		p.mat.emissive.setHex(0xa33a2a);
+	}
+
+	tickMarks(dt) {
+		if (this.blink) {
+			this.blink.t += dt;
+			const p = this.parts.get(this.blink.id);
+			const on = Math.floor(this.blink.t / this.blink.period) % 2 === 0;
+			if (p && !this.heldGreen.has(this.blink.id)) p.mat.emissive.setHex(on ? 0xa33a2a : 0x000000);
+			if (this.blink.t >= this.blink.dur) {
+				if (p && !this.heldGreen.has(this.blink.id)) p.mat.emissive.setHex(0x000000);
+				this.blink = null;
+			}
+		}
+		for (const id of this.heldGreen) {
+			const p = this.parts.get(id);
+			if (p) p.mat.emissive.setHex(0x2f8f4f);
+		}
+	}
+
+	clearMarks() {
+		this.blink = null;
+		for (const id of this.heldGreen) {
+			const p = this.parts.get(id);
+			if (p) p.mat.emissive.setHex(0x000000);
+		}
+		this.heldGreen.clear();
+	}
+
+	/** Green/red answer feedback without changing the anatomical colour. */
+	flash(id, colorHex) {
+		if (colorHex === 0x2f8f4f) this.markGreen(id);
+		else this.blinkRed(id);
 	}
 
 	/** Show only `ids`; everything else becomes a faint silhouette (keeps spatial context). */
@@ -439,6 +482,7 @@ export class AnatomyModel {
 	}
 
 	clearLook() {
+		this.clearMarks();
 		for (const p of this.parts.values()) {
 			p.mat.side = THREE.DoubleSide;
 			p.mat.transparent = false;

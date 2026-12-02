@@ -97,6 +97,44 @@ export function unlockMedia() {
 	const p = mediaEl.play();
 	if (p && p.then) p.then(done).catch(() => { mediaEl.muted = false; });
 	else done();
+	try {
+		sfxAc();
+	} catch {
+		/* Quest may still block until a later gesture */
+	}
+}
+
+let sfxCtx;
+function sfxAc() {
+	if (!sfxCtx) sfxCtx = new (window.AudioContext || window.webkitAudioContext)();
+	if (sfxCtx.state === 'suspended') sfxCtx.resume();
+	return sfxCtx;
+}
+
+function blip({ type, f0, f1, dur, gain }) {
+	const c = sfxAc();
+	const t = c.currentTime;
+	const o = c.createOscillator();
+	const g = c.createGain();
+	o.type = type;
+	o.frequency.setValueAtTime(f0, t);
+	o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+	g.gain.setValueAtTime(gain, t);
+	g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+	o.connect(g);
+	g.connect(c.destination);
+	o.start(t);
+	o.stop(t + dur + 0.02);
+}
+
+/** Correct seat / name / flow hop. Does not use ClipBank. */
+export function ding() {
+	blip({ type: 'sine', f0: 880, f1: 1320, dur: 0.16, gain: 0.14 });
+}
+
+/** Wrong part. */
+export function buzz() {
+	blip({ type: 'sawtooth', f0: 160, f1: 70, dur: 0.2, gain: 0.09 });
 }
 
 export class ClipBank {
