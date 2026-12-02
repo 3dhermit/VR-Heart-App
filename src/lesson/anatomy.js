@@ -67,6 +67,7 @@ export class AnatomyModel {
 				mesh.material = mesh.material.clone();
 				mesh.material.color.setHex(0xffffff);
 				if ('metalness' in mesh.material) mesh.material.metalness = 0;
+				if (mesh.material.normalMap) mesh.material.normalMap = null;
 				mesh.material.side = THREE.DoubleSide;
 				mesh.material.transparent = false;
 				mesh.material.opacity = 1;
