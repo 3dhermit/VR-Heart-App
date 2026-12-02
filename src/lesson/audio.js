@@ -158,8 +158,40 @@ export class ClipBank {
 			this.stop();
 			return;
 		}
-		this.el.src = url;
-		this.el.play().catch(() => this.next());
+		const el = this.el;
+		const token = (this._tok = (this._tok || 0) + 1);
+		const go = () => {
+			if (token !== this._tok) return;
+			el.oncanplay = null;
+			el.play().catch(() => {
+				if (token === this._tok) this.next();
+			});
+		};
+		el.onended = () => {
+			if (token === this._tok) this.next();
+		};
+		let abs = url;
+		try {
+			abs = new URL(url, window.location.href).href;
+		} catch {
+			/* relative src compare still works on some browsers */
+		}
+		if (el.src === abs && el.readyState >= 3) {
+			try {
+				el.currentTime = 0;
+			} catch {
+				/* ignore */
+			}
+			go();
+			return;
+		}
+		el.pause();
+		el.oncanplay = go;
+		el.src = url;
+		el.load();
+		setTimeout(() => {
+			if (token === this._tok && el.paused) go();
+		}, 280);
 	}
 
 	next() {
@@ -172,9 +204,10 @@ export class ClipBank {
 	}
 
 	stop() {
+		this._tok = (this._tok || 0) + 1;
 		this.el.onended = null;
+		this.el.oncanplay = null;
 		this.el.pause();
-		this.el.currentTime = 0;
 		this.queue = null;
 		this.qi = 0;
 	}

@@ -253,21 +253,22 @@ export class Lesson {
 		liftText(this.continueBtn.userData.caption, 32);
 		this.continueBtn.visible = false;
 		this.hudBtns = new THREE.Group();
-		this.hudBtns.position.set(0, 0, -0.5);
-		const hudY = 0.24;
-		const d = 0.052;
-		this.homeBtn = makeIconButton({ icon: iconHome() });
-		this.backBtn = makeIconButton({ icon: iconChevron(-1) });
-		this.nextBtn = makeIconButton({ icon: iconChevron(1) });
-		this.restartBtn = makeIconButton({ icon: iconRestart() });
-		this.playBtn = makeIconButton({ diameter: 0.048, icon: iconPlay() });
-		this.passBtn = makeIconButton({ diameter: 0.048, icon: iconPass() });
+		// Player-space, not camera: a view-locked menu swims with every head micro-move.
+		this.hudBtns.position.set(0, 1.08, -0.5);
+		const hudY = 0;
+		const d = 0.038;
+		this.homeBtn = makeIconButton({ diameter: 0.04, icon: iconHome() });
+		this.backBtn = makeIconButton({ diameter: 0.04, icon: iconChevron(-1) });
+		this.nextBtn = makeIconButton({ diameter: 0.04, icon: iconChevron(1) });
+		this.restartBtn = makeIconButton({ diameter: 0.04, icon: iconRestart() });
+		this.playBtn = makeIconButton({ diameter: 0.034, icon: iconPlay() });
+		this.passBtn = makeIconButton({ diameter: 0.034, icon: iconPass() });
 		this.homeBtn.position.set(0, hudY + d, 0);
 		this.backBtn.position.set(-d, hudY, 0);
 		this.nextBtn.position.set(d, hudY, 0);
 		this.restartBtn.position.set(0, hudY - d, 0);
-		this.playBtn.position.set(-0.18, hudY, 0);
-		this.passBtn.position.set(0.18, hudY, 0);
+		this.playBtn.position.set(-0.13, hudY, 0);
+		this.passBtn.position.set(0.13, hudY, 0);
 		this.passBtn.visible = false;
 		this.yesBtn = makeButton({ label: 'Yes', width: hudW, height: hudH, fontSize: hudFs });
 		this.noBtn = makeButton({ label: 'No', width: hudW, height: hudH, fontSize: hudFs });
@@ -303,7 +304,8 @@ export class Lesson {
 		this.player.add(this.continueBtn);
 		this.buildStepDots();
 		this.buildIntro();
-		this.camera.add(this.hudBtns);
+		this.player.add(this.hudBtns);
+		this.hudBtns.lookAt(0, eyeY, 0);
 		this.root.add(this.prompt.group, this.feedback.group);
 
 		this.quiz = null;
@@ -319,16 +321,14 @@ export class Lesson {
 		// World-locked lecture clip. Not tied to a step: the Play video plate is always available.
 		this.video = new VideoScreen({
 			camera: this.camera,
-			parent: this.camera,
+			parent: this.hudBtns,
 			videos: this.data.videos || {},
 			runtime: this.data.runtime || {},
 		});
-		// HUD-docked: same plane as the chips, to their right. Smaller than the old
-		// world-locked lecture screen so it sits next to Play / Passthrough / Restart.
 		this.video.dist = 0.5;
-		this.video.fovDeg = 16;
+		this.video.fovDeg = 14;
 		this.video.followHead = false;
-		this.video.dock = { x: 0.22, y: 0.24, z: -0.5 };
+		this.video.dock = { x: 0.14, y: 0, z: 0.01 };
 		this.videoHover = null;
 	}
 
@@ -436,7 +436,7 @@ export class Lesson {
 	/** Five dots above the HUD chips. Progress is the dots, not "Step 3 of 5" copy. */
 	buildStepDots() {
 		this.stepDots = new THREE.Group();
-		this.stepDots.position.set(0, 0.36, 0);
+		this.stepDots.position.set(0, 0.09, 0);
 		this.hudBtns.add(this.stepDots);
 		const n = this.steps.length;
 		const gap = 0.014;
@@ -1029,6 +1029,7 @@ export class Lesson {
 		if (!msg) return; // most callers pass an optional line; an absent line must not wipe feedback
 		this.feedback.set(msg, color);
 		this.relayout();
+		this.placeInstructionCards();
 	}
 
 	/** Explicit wipe. `say('')` cannot do this: `say` ignores empty messages on purpose. */
@@ -1397,7 +1398,7 @@ export class Lesson {
 		this.hovLine.visible = show;
 		if (!show) return false;
 		this.hovLabel.userData.text.text = this.partName(id);
-		this.hovLabel.userData.text.sync();
+		this.hovLabel.userData.text.sync(() => liftText(this.hovLabel.userData.text, 20));
 		this.placePartLabel(id, this.hovGroup, this.hovLine);
 		return true;
 	}
@@ -1423,7 +1424,7 @@ export class Lesson {
 		if (!id || !this.model.parts.get(id) || this.hasStepLabel(id)) return this.clearSelected();
 		this.selId = id;
 		this.selLabel.userData.text.text = this.partName(id);
-		this.selLabel.userData.text.sync();
+		this.selLabel.userData.text.sync(() => liftText(this.selLabel.userData.text, 20));
 		this.selGroup.visible = true;
 		this.selLine.visible = true;
 		this.placePartLabel(id, this.selGroup, this.selLine);
@@ -1485,9 +1486,10 @@ export class Lesson {
 			if (this.done) this.reset();
 			return null;
 		}
-		this.showSelected(id);
 		const st = this.steps[this.i];
 		const a = st?.action || {};
+		if (a.reassemble && this.find.phase === 'place') return 'info';
+		this.showSelected(id);
 
 		if (a.flow) {
 			const want = this.flowParts();
@@ -1527,10 +1529,7 @@ export class Lesson {
 		}
 
 		if (a.reassemble) {
-			if (this.find.phase === 'place') {
-				this.say(`${this.partName(id)} — seat it on the faint heart.`, MUTED);
-				return 'info';
-			}
+			if (this.find.phase === 'place') return 'info';
 			if (!this.find.asked) return null;
 			if (id === this.find.asked) {
 				this.model.assemble(id);
