@@ -173,6 +173,7 @@ function onFrame(delta, _time, globals) {
 		else if (ui === 'continue' || ui === 'next') { lesson.playClip('hud:continue'); lesson.next(); }
 		else if (ui === 'back') lesson.prev();
 		else if (ui === 'play') lesson.openVideo(); // openVideo speaks the video-title clip
+		else if (ui === 'play360') { if (lesson.pano?.isOpen) lesson.closePano(); else lesson.openPano(); }
 		else if (ui === 'pass') lesson.togglePassthrough(); // speaks the passthrough clip
 		else if (ui === 'restart' || ui === 'home') lesson.askRestart(); // speaks the restart-confirm clip
 		else if (ui === 'restart-yes') { lesson.playClip('hud:yes'); lesson.confirmRestart(); }

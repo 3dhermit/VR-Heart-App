@@ -437,7 +437,8 @@
   },
   "credits": [
     "Anatomy model: HuBMAP Human Reference Atlas, \"Reference organ — heart, male\" (v1.3), CC BY 4.0 — https://purl.humanatlas.io/ref-organ/heart-male/v1.3",
-    "Physiology content adapted from OpenStax, Anatomy and Physiology (Rice University), Ch. 19 — CC BY 4.0."
+    "Physiology content adapted from OpenStax, Anatomy and Physiology (Rice University), Ch. 19 — CC BY 4.0.",
+    "360 clip: Through the echoes (PY1) Empire — https://www.youtube.com/watch?v=daTY_NuMi_Y"
   ],
   "videos": {
     "anatoge-capture": {
@@ -445,6 +446,14 @@
       "title": "Anatomage walkthrough",
       "start": 0,
       "aspect": 1.7778,
+      "loop": false,
+      "muted": false
+    },
+    "py1-360": {
+      "src": "assets/videos/py1-empire-360.mp4",
+      "title": "Through the echoes (PY1) Empire",
+      "projection": "360",
+      "stereo": "mono",
       "loop": false,
       "muted": false
     }

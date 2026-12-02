@@ -327,6 +327,20 @@ export function iconPlay() {
 	return tri;
 }
 
+/** Globe + play: 360 clip, not the lecture plate. */
+export function icon360() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	g.add(new THREE.Mesh(new THREE.RingGeometry(0.007, 0.012, 28), m));
+	const mer = new THREE.Mesh(new THREE.RingGeometry(0.007, 0.011, 20, 1, 0, Math.PI), m);
+	mer.rotation.y = Math.PI / 2;
+	g.add(mer);
+	const tri = new THREE.Mesh(new THREE.CircleGeometry(0.0045, 3), m);
+	tri.position.z = 0.001;
+	g.add(tri);
+	return g;
+}
+
 export function iconPass() {
 	const g = new THREE.Group();
 	const m = uiMat(UI.gold);
