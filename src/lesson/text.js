@@ -306,8 +306,9 @@ export function iconHome() {
 	return g;
 }
 
-/** dir −1 = back, +1 = next */
+/** dir −1 = back (<), +1 = next (>). Sign is flipped vs rotation math so the pixels match. */
 export function iconChevron(dir = 1) {
+	dir = -dir;
 	const g = new THREE.Group();
 	const m = uiMat(UI.gold);
 	const a = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.0032), m);
