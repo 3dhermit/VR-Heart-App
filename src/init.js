@@ -169,26 +169,83 @@ export async function init(setupScene = () => {}, onFrame = () => {}) {
 	document.body.appendChild(makeXRButton(renderer));
 }
 
-/** Equirect 360 as a sky sphere so hiding it reveals Quest passthrough in immersive-ar. */
-async function loadSky(scene) {
-	try {
-		const tex = await new THREE.TextureLoader().loadAsync('assets/env/studio-360.jpg');
-		tex.mapping = THREE.EquirectangularReflectionMapping;
-		tex.colorSpace = THREE.SRGBColorSpace;
-		tex.anisotropy = 4;
-		const sky = new THREE.Mesh(
-			new THREE.SphereGeometry(40, 48, 24),
-			new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false }),
-		);
-		sky.name = 'envSky';
-		sky.renderOrder = -1;
-		sky.raycast = () => {};
-		scene.add(sky);
-		return sky;
-	} catch (err) {
-		console.warn('360 environment failed to load', err);
-		return null;
+/** Dark space dome + sparse stars (Awake Heart-style). Hide the group for Quest passthrough. */
+function loadSky(scene) {
+	const sky = new THREE.Group();
+	sky.name = 'envSky';
+
+	const R = 50;
+	const geo = new THREE.SphereGeometry(R, 32, 20);
+	const pos = geo.attributes.position;
+	const col = new Float32Array(pos.count * 3);
+	const zenith = new THREE.Color(0x04060e);
+	const horizon = new THREE.Color(0x0c1830);
+	const nadir = new THREE.Color(0x020308);
+	const tmp = new THREE.Color();
+	for (let i = 0; i < pos.count; i++) {
+		const y = pos.getY(i) / R;
+		if (y >= 0) tmp.lerpColors(horizon, zenith, y);
+		else tmp.lerpColors(horizon, nadir, -y);
+		col[i * 3] = tmp.r;
+		col[i * 3 + 1] = tmp.g;
+		col[i * 3 + 2] = tmp.b;
 	}
+	geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+	const dome = new THREE.Mesh(
+		geo,
+		new THREE.MeshBasicMaterial({
+			side: THREE.BackSide,
+			vertexColors: true,
+			depthWrite: false,
+			fog: false,
+		}),
+	);
+	dome.renderOrder = -2;
+	dome.raycast = () => {};
+	sky.add(dome);
+
+	const n = 700;
+	let seed = 1729;
+	const rnd = () => {
+		seed = (seed * 16807) % 2147483647;
+		return (seed - 1) / 2147483646;
+	};
+	const starPos = new Float32Array(n * 3);
+	const starCol = new Float32Array(n * 3);
+	for (let i = 0; i < n; i++) {
+		const u = rnd();
+		const v = rnd();
+		const theta = 2 * Math.PI * u;
+		const phi = Math.acos(2 * v - 1);
+		const r = 46;
+		starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+		starPos[i * 3 + 1] = r * Math.cos(phi);
+		starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+		const b = 0.45 + rnd() * 0.55;
+		starCol[i * 3] = 0.72 * b;
+		starCol[i * 3 + 1] = 0.78 * b;
+		starCol[i * 3 + 2] = 0.92 * b;
+	}
+	const starGeo = new THREE.BufferGeometry();
+	starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+	starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+	const stars = new THREE.Points(
+		starGeo,
+		new THREE.PointsMaterial({
+			size: 0.12,
+			sizeAttenuation: true,
+			vertexColors: true,
+			transparent: true,
+			opacity: 0.9,
+			depthWrite: false,
+		}),
+	);
+	stars.renderOrder = -1;
+	stars.raycast = () => {};
+	sky.add(stars);
+
+	scene.add(sky);
+	return sky;
 }
 
 /**
