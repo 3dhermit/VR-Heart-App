@@ -4,6 +4,7 @@
  *
  *   index.html                 student mode (default)
  *   index.html?level=ms        the same lesson in the younger reading register
+ *   index.html?step=5          skip intro, land on lesson step 5 (s5-retrieve)
  *   index.html?debug=1         desktop-only dev HUD plus arrow-key stepping (never in the headset)
  *   index.html?demo=tutorial   the original webxr-first-steps blaster tutorial
  *
@@ -21,6 +22,14 @@ import { unlockMedia } from './lesson/audio.js';
 
 const params = new URLSearchParams(window.location.search);
 const DEBUG = params.get('debug') === '1';
+
+function parseStepParam(raw) {
+	if (!raw) return null;
+	const n = parseInt(raw, 10);
+	if (Number.isFinite(n) && String(n) === raw && n >= 1) return n - 1;
+	const i = lessonData.steps.findIndex((s) => s.id === raw);
+	return i >= 0 ? i : null;
+}
 
 document.addEventListener('pointerdown', unlockMedia, true);
 
@@ -53,7 +62,9 @@ async function boot() {
 	g.player.add(lesson.root);
 
 	status.visible = false;
-	lesson.enterStep(0);
+	const jump = parseStepParam(params.get('step'));
+	if (jump != null) lesson.jumpTo(jump);
+	else lesson.enterStep(0);
 	ready = true;
 	if (g.renderer.xr.isPresenting) lesson.onXrStart();
 
@@ -125,6 +136,7 @@ function setupScene({ scene, camera, renderer, player, controllers, controls, sk
 			else if (e.key === 'v') lesson.video?.isOpen ? lesson.closeVideo() : lesson.openVideo();
 			else if (e.key === 'p') lesson.togglePassthrough();
 			else if (e.key === 'r') lesson.reset();
+			else if (e.key >= '1' && e.key <= '9') lesson.jumpTo(+e.key - 1);
 		});
 	}
 }

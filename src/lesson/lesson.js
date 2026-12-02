@@ -604,6 +604,18 @@ export class Lesson {
 		this.startIntro();
 	}
 
+	/** Skip intro and land on a step (1-based URL `?step=5` or debug keys). */
+	jumpTo(i) {
+		this._awaitIntro = false;
+		this.introTimer = 0;
+		this._introFade = null;
+		if (this.intro) this.intro.visible = false;
+		this.stopLessonAudio();
+		this.enterStep(i);
+		this.setCardFade(1);
+		return this.steps[this.i];
+	}
+
 	startIntro() {
 		this._awaitIntro = true;
 		this.setCardFade(0);
