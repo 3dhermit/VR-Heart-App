@@ -106,7 +106,7 @@ export class Lesson {
 		drawOnTop(this.hovLabel, this.hovLine);
 		drawOnTop(this.selLabel, this.selLine);
 		this.flow = { i: 0, misses: 0 };
-		this.find = { queue: [], asked: null, misses: 0 };
+		this.find = { queue: [], asked: null, misses: 0, phase: null };
 		this.done = false;
 		this.script = new Map();
 
@@ -813,8 +813,17 @@ export class Lesson {
 			if (first) this.revealPathTo(first);
 		}
 		if (a.reassemble) {
-			this.find = { queue: this.shuffle(this.data.tiers.core.filter((id) => this.model.parts.has(id))), asked: null, misses: 0 };
-			this.nextAsk();
+			this.find = {
+				queue: this.shuffle(this.data.tiers.core.filter((id) => this.model.parts.has(id))),
+				asked: null,
+				misses: 0,
+				phase: 'place',
+			};
+			this.model.showAssembleGhost();
+			this.showPlaceRing();
+		} else {
+			this.model.hideAssembleGhost();
+			this.hidePlaceRing();
 		}
 
 		const target = Array.isArray(a.explode) ? a.explode[1] : a.explode ?? 0;
@@ -823,6 +832,9 @@ export class Lesson {
 
 		this.applyCardText(st);
 		this.setContinueEnabled(!a.flow && !a.reassemble);
+		if (a.reassemble && this.find.phase === 'place') {
+			this.say('Squeeze a part. Seat it on the faint heart.', MUTED);
+		}
 		this.updateStepDots();
 		this.relayout();
 		this.bindPromptClip(st);
@@ -883,21 +895,113 @@ export class Lesson {
 		if (!this.find.queue.length) {
 			this.find.asked = null;
 			this.say(`Heart reassembled. You named all ${this.data.tiers.core.length}.`, OK);
-			// The detail-tier parts were never pointing targets, so bring them home with a glide
-			// and make the claim in the message true.
 			this.tweenFactor(0, 2.0);
 			this.setContinueEnabled(true);
 			return null;
 		}
 		this.find.asked = this.find.queue[0];
 		this.find.misses = 0;
-		// Get the view out of the way of whatever we just asked for, so a student is never left
-		// poking a wall because the asked part happens to sit behind another chamber.
 		this.revealPathTo(this.find.asked);
-		// The part name here is the task, not commentary — white, like the prompt card.
 		this.say(`Find it: ${this.partName(this.find.asked)}`, 0xffffff);
 		this.playClip(`part:${this.find.asked}`);
 		return this.find.asked;
+	}
+
+	coreIds() {
+		return (this.data.tiers?.core || []).filter((id) => this.model.parts.has(id));
+	}
+
+	showPlaceRing() {
+		this.hidePlaceRing();
+		const g = new THREE.Group();
+		g.name = 'placeRing';
+		const bg = new THREE.Mesh(
+			new THREE.RingGeometry(0.11, 0.128, 48),
+			new THREE.MeshBasicMaterial({
+				color: 0x1a2230,
+				transparent: true,
+				opacity: 0.85,
+				side: THREE.DoubleSide,
+				depthWrite: false,
+			}),
+		);
+		bg.rotation.x = -Math.PI / 2;
+		bg.raycast = () => {};
+		g.add(bg);
+		this.placeRing = g;
+		this.placeArc = null;
+		this.player.add(g);
+		this.updatePlaceRing();
+	}
+
+	hidePlaceRing() {
+		if (!this.placeRing) return;
+		this.player.remove(this.placeRing);
+		this.placeRing.traverse((o) => {
+			if (o.geometry) o.geometry.dispose();
+			if (o.material) o.material.dispose();
+		});
+		this.placeRing = null;
+		this.placeArc = null;
+	}
+
+	updatePlaceRing() {
+		if (!this.placeRing) return;
+		const ids = this.coreIds();
+		const k = this.model.coreSeated(ids);
+		const n = ids.length || 1;
+		if (this.placeArc) {
+			this.placeRing.remove(this.placeArc);
+			this.placeArc.geometry.dispose();
+			this.placeArc.material.dispose();
+			this.placeArc = null;
+		}
+		if (k > 0) {
+			const arc = new THREE.Mesh(
+				new THREE.RingGeometry(0.11, 0.128, 48, 1, 0, (Math.PI * 2 * k) / n),
+				new THREE.MeshBasicMaterial({
+					color: UI.gold,
+					transparent: true,
+					opacity: 0.95,
+					side: THREE.DoubleSide,
+					depthWrite: false,
+				}),
+			);
+			arc.rotation.x = -Math.PI / 2;
+			arc.raycast = () => {};
+			this.placeArc = arc;
+			this.placeRing.add(arc);
+		}
+		this.parkPlaceRing();
+	}
+
+	parkPlaceRing() {
+		if (!this.placeRing || !this.model?.group) return;
+		const box = new THREE.Box3().setFromObject(this.model.group);
+		const c = box.getCenter(new THREE.Vector3());
+		c.y = box.min.y - 0.03;
+		this.player.worldToLocal(c);
+		this.placeRing.position.copy(c);
+	}
+
+	trySeat(id) {
+		if (this.find.phase !== 'place') return false;
+		if (!this.model.nearHome(id)) return false;
+		this.model.assemble(id);
+		this.model.flash(id, 0x2f8f4f);
+		this.updatePlaceRing();
+		this.say(`${this.partName(id)} — seated.`, OK);
+		const ids = this.coreIds();
+		if (this.model.coreSeated(ids) >= ids.length) this.beginNamePhase();
+		return true;
+	}
+
+	beginNamePhase() {
+		this.find.phase = 'name';
+		this.model.hideAssembleGhost();
+		this.hidePlaceRing();
+		this.say('Now name each part. No labels.', MUTED);
+		this.nextAsk();
 	}
 
 	shuffle(arr) {
@@ -1188,6 +1292,8 @@ export class Lesson {
 
 	beginLeave(done) {
 		this.grabEnd();
+		this.model.hideAssembleGhost();
+		this.hidePlaceRing();
 		this.setContinueEnabled(false);
 		const fromMoved = new Map();
 		for (const [id, p] of this.model.parts) {
@@ -1230,10 +1336,12 @@ export class Lesson {
 		// student's progress as the first thing they saw.
 		this.done = false;
 		this.flow = { i: 0, misses: 0 };
-		this.find = { queue: [], asked: null, misses: 0 };
+		this.find = { queue: [], asked: null, misses: 0, phase: null };
 		this.tweens = [];
 		this._lit = null;
 		this.grabEnd();
+		this.model.hideAssembleGhost();
+		this.hidePlaceRing();
 		this.model.returnMoved();
 		this.clearSelected();
 		if (this.video?.isOpen) this.closeVideo();
@@ -1407,6 +1515,10 @@ export class Lesson {
 		}
 
 		if (a.reassemble) {
+			if (this.find.phase === 'place') {
+				this.say(`${this.partName(id)} — seat it on the faint heart.`, MUTED);
+				return 'info';
+			}
 			if (!this.find.asked) return null;
 			if (id === this.find.asked) {
 				this.model.assemble(id);
@@ -1568,7 +1680,7 @@ export class Lesson {
 		this.model.endGrab(id);
 		this.model.highlight(id, false);
 		this.grab = null;
-		if (this.steps[this.i]?.id === 's5-retrieve') this.model.scheduleSnap(id, 5, 1.8);
+		if (this.find.phase === 'place') this.trySeat(id);
 		this.fire('grab-end', id);
 		return true;
 	}
@@ -1811,6 +1923,7 @@ export class Lesson {
 		this.tickContinueFade(dt);
 		this.placeContinueOnHeart();
 		this.placeInstructionCards();
+		this.parkPlaceRing();
 		if (this.quiz) this.placeQuizNearRA();
 		this.clearCardsFromHeart();
 

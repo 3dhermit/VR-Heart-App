@@ -537,6 +537,63 @@ export class AnatomyModel {
 		return Math.max(...p.spec.size) * 0.5 * this.group.scale.x;
 	}
 
+	/** Translucent rest-pose shell for s5 place-on-silhouette. Built at factor 0, then explode restored. */
+	showAssembleGhost() {
+		this.hideAssembleGhost();
+		const savedF = this.factor;
+		const savedOut = [...this.parts.values()].map((p) => p.outAmount);
+		this.factor = 0;
+		for (const p of this.parts.values()) p.outAmount = 0;
+		this.apply();
+		this.group.updateMatrixWorld(true);
+		const mat = new THREE.MeshBasicMaterial({
+			color: 0xe8c47a,
+			transparent: true,
+			opacity: 0.2,
+			depthWrite: false,
+			side: THREE.DoubleSide,
+		});
+		const g = new THREE.Group();
+		g.name = 'assembleGhost';
+		const inv = this.group.matrixWorld.clone().invert();
+		for (const p of this.parts.values()) {
+			const m = new THREE.Mesh(p.mesh.geometry, mat);
+			m.raycast = () => {};
+			const local = inv.clone().multiply(p.mesh.matrixWorld);
+			local.decompose(m.position, m.quaternion, m.scale);
+			g.add(m);
+			p.restCenterLocal = this.group.worldToLocal(p.mesh.localToWorld(p.centerLocal.clone()));
+		}
+		this.ghostGroup = g;
+		this.group.add(g);
+		this.factor = savedF;
+		let i = 0;
+		for (const p of this.parts.values()) p.outAmount = savedOut[i++];
+		this.apply();
+	}
+
+	hideAssembleGhost() {
+		if (!this.ghostGroup) return;
+		const mat = this.ghostGroup.children[0]?.material;
+		this.group.remove(this.ghostGroup);
+		if (mat) mat.dispose();
+		this.ghostGroup = null;
+	}
+
+	/** True if the live part is close enough to its rest seat to snap in. */
+	nearHome(id) {
+		const p = this.parts.get(id);
+		if (!p?.restCenterLocal) return false;
+		const now = p.mesh.localToWorld(p.centerLocal.clone());
+		const home = this.group.localToWorld(p.restCenterLocal.clone());
+		const r = this.radius(id);
+		return now.distanceTo(home) <= Math.max(0.06, r * 1.6);
+	}
+
+	coreSeated(ids) {
+		return ids.filter((id) => this.parts.get(id)?.outAmount === 0).length;
+	}
+
 	stats() {
 		return {
 			parts: this.parts.size,
