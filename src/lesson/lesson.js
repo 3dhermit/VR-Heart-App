@@ -18,7 +18,7 @@ import {
 	vocabStems,
 	waypointStems,
 } from './audio.js';
-import { Panel, btnHit, liftText, makeButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
+import { Panel, UI, btnHit, liftText, makeButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
 import { loadLessonScript, scriptJoin } from './script.js';
 import { VideoScreen } from './video.js';
 
@@ -229,13 +229,8 @@ export class Lesson {
 			width: hudW * 1.18,
 			height: hudH * 1.18,
 			fontSize: hudFs * 1.18,
-		});
-		this.continueBtn.userData.plate.material = new THREE.MeshBasicMaterial({
-			color: 0x22c55e,
-			transparent: true,
-			opacity: 1,
-			depthTest: false,
-			depthWrite: false,
+			fill: UI.ink,
+			rim: UI.gold,
 		});
 		this.continueBtn.userData.plate.renderOrder = 28;
 		this.continueBtn.userData.caption.position.z = 0.012;
@@ -320,7 +315,7 @@ export class Lesson {
 		this.quizBack = new THREE.Mesh(
 			new THREE.PlaneGeometry(cardW, 0.16),
 			new THREE.MeshBasicMaterial({
-				color: 0x101418,
+				color: UI.panel,
 				transparent: true,
 				opacity: 0.92,
 				depthTest: false,
@@ -337,7 +332,7 @@ export class Lesson {
 			anchorX: 'center',
 			anchorY: 'bottom',
 			align: 'center',
-			color: 0xffffff,
+			color: UI.gold,
 			lineHeight: 1.3,
 		});
 		this.quizBody = makeText({
@@ -368,15 +363,17 @@ export class Lesson {
 		const bw = this.quizBtnW;
 		const bh = this.quizBtnH;
 		for (let i = 0; i < 4; i++) {
-			const b = makeButton({ label: ' ', width: bw, height: bh, fontSize: px(24), hitScale: 1.1 });
-			b.userData.plate.material = new THREE.MeshBasicMaterial({
-				color: 0x2f6fb3,
-				transparent: true,
-				opacity: 0.92,
-				depthTest: false,
-				depthWrite: false,
+			const b = makeButton({
+				label: ' ',
+				width: bw,
+				height: bh,
+				fontSize: px(24),
+				hitScale: 1.1,
+				fill: UI.quiz,
+				rim: UI.gold,
 			});
 			b.userData.plate.renderOrder = 40;
+			if (b.userData.rim) b.userData.rim.renderOrder = 39;
 			b.userData.caption.maxWidth = bw - 0.03;
 			b.userData.caption.position.z = 0.05;
 			liftText(b.userData.caption, 50);
@@ -895,7 +892,9 @@ export class Lesson {
 	setContinueEnabled(on) {
 		this.continueOn = on;
 		const plate = this.continueBtn.userData.plate;
-		plate.material.color.setHex(on ? 0x22c55e : 0x3a4550);
+		const rim = this.continueBtn.userData.rim;
+		plate.material.color.setHex(UI.ink);
+		if (rim?.material) rim.material.color.setHex(on ? UI.gold : UI.goldDim);
 		this.continueBtn.userData.caption.color = on ? 0xffffff : 0x8a97a3;
 		this.continueBtn.userData.caption.sync(() => {
 			liftText(this.continueBtn.userData.caption, 32);
@@ -1042,7 +1041,7 @@ export class Lesson {
 		item.choices.forEach((c, i) => {
 			const b = this.quizBtns[i];
 			if (!b) return;
-			b.userData.caption.text = c;
+			b.userData.caption.text = `${'ABCD'[i]}. ${c}`;
 			b.userData.caption.sync(() => this.liftQuizText());
 			b.visible = true;
 		});

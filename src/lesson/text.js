@@ -68,7 +68,7 @@ export class Panel {
 		this.back = new THREE.Mesh(
 			new THREE.PlaneGeometry(width, 0.1),
 			new THREE.MeshBasicMaterial({
-				color: 0x101418,
+				color: UI.panel,
 				transparent: true,
 				opacity: 0.82,
 				depthWrite: false,
@@ -181,12 +181,45 @@ export function liftText(text, order) {
 	});
 }
 
+export const UI = {
+	ink: 0x141820,
+	gold: 0xe0a03a,
+	goldDim: 0x6a5a38,
+	quiz: 0x2c2748,
+	panel: 0x12151c,
+};
+
 /** 3D button: a plate plus a caption. Returns an Object3D whose userData.onClick we wire up. */
-export function makeButton({ label, width = 0.2, height = 0.055, fontSize = 0.02, hitScale = 2 }) {
+export function makeButton({
+	label,
+	width = 0.2,
+	height = 0.055,
+	fontSize = 0.02,
+	hitScale = 2,
+	fill = UI.ink,
+	rim = UI.gold,
+}) {
 	const g = new THREE.Group();
+	const rimMesh = new THREE.Mesh(
+		new THREE.PlaneGeometry(width + 0.004, height + 0.004),
+		new THREE.MeshBasicMaterial({
+			color: rim,
+			depthTest: false,
+			depthWrite: false,
+			transparent: true,
+		}),
+	);
+	rimMesh.position.z = -0.001;
+	rimMesh.renderOrder = 27;
 	const plate = new THREE.Mesh(
 		new THREE.PlaneGeometry(width, height),
-		new THREE.MeshStandardMaterial({ color: 0x2f6fb3, roughness: 0.6 }),
+		new THREE.MeshBasicMaterial({
+			color: fill,
+			transparent: true,
+			opacity: 0.94,
+			depthTest: false,
+			depthWrite: false,
+		}),
 	);
 	const caption = makeText({ fontSize, maxWidth: width, anchorX: 'center', anchorY: 'middle', align: 'center' });
 	caption.text = label;
@@ -194,17 +227,16 @@ export function makeButton({ label, width = 0.2, height = 0.055, fontSize = 0.02
 		new THREE.PlaneGeometry(width * hitScale, height * hitScale),
 		new THREE.MeshBasicMaterial({ visible: false, depthTest: false, depthWrite: false }),
 	);
-	plate.material.depthTest = false;
-	plate.material.depthWrite = false;
 	plate.renderOrder = 28;
 	hit.renderOrder = 40;
-	g.add(plate, caption, hit);
+	g.add(rimMesh, plate, caption, hit);
 	// Millimetres in front of the plate, and a higher renderOrder: HUD plates use
 	// depthTest false, so a caption at the default order 0 is painted then covered.
 	caption.position.z = 0.012;
 	liftText(caption, 32);
 	caption.sync(() => liftText(caption, 32));
 	g.userData.plate = plate;
+	g.userData.rim = rimMesh;
 	g.userData.caption = caption;
 	g.userData.hit = hit;
 	return g;
