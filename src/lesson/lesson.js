@@ -28,6 +28,64 @@ const OK = 0x8fe3a0;
 const BAD = 0xff9a8a;
 const MUTED = 0xb9c7d4;
 
+function makeCanvasCaption(width, height) {
+	const canvas = document.createElement('canvas');
+	canvas.width = 1024;
+	canvas.height = 256;
+	const tex = new THREE.CanvasTexture(canvas);
+	const mesh = new THREE.Mesh(
+		new THREE.PlaneGeometry(width, height * 0.82),
+		new THREE.MeshBasicMaterial({
+			map: tex,
+			transparent: true,
+			depthTest: false,
+			depthWrite: false,
+		}),
+	);
+	mesh.renderOrder = 80;
+	mesh.position.z = 0.06;
+	mesh.userData.canvas = canvas;
+	mesh.userData.tex = tex;
+	return mesh;
+}
+
+function paintCaption(mesh, text) {
+	const canvas = mesh?.userData?.canvas;
+	const tex = mesh?.userData?.tex;
+	if (!canvas || !tex) return;
+	const ctx = canvas.getContext('2d');
+	const W = canvas.width;
+	const H = canvas.height;
+	ctx.clearRect(0, 0, W, H);
+	ctx.fillStyle = '#ffffff';
+	ctx.strokeStyle = '#000000';
+	ctx.lineWidth = 8;
+	ctx.font = '700 56px sans-serif';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	const max = W - 64;
+	const words = String(text).split(' ');
+	const lines = [];
+	let line = '';
+	for (const w of words) {
+		const trial = line ? `${line} ${w}` : w;
+		if (ctx.measureText(trial).width > max && line) {
+			lines.push(line);
+			line = w;
+		} else line = trial;
+	}
+	if (line) lines.push(line);
+	const lh = 64;
+	const y0 = H / 2 - ((lines.length - 1) * lh) / 2;
+	lines.forEach((ln, i) => {
+		const x = W / 2;
+		const y = y0 + i * lh;
+		ctx.strokeText(ln, x, y);
+		ctx.fillText(ln, x, y);
+	});
+	tex.needsUpdate = true;
+}
+
 /** Hover/select names must draw over neighbouring anatomy, not vanish inside it. */
 function drawOnTop(label, line) {
 	const text = label.userData.text;
@@ -379,28 +437,48 @@ export class Lesson {
 		// One full-width row per answer so long choices (quiz 2) wrap on the plate
 		// instead of overflowing into the neighbour and vanishing behind it.
 		this.quizBtnW = cardW - 0.04;
-		this.quizBtnH = 0.062;
-		this.quizBtnGap = 0.016;
+		this.quizBtnH = 0.078;
+		this.quizBtnGap = 0.014;
 		const bw = this.quizBtnW;
 		const bh = this.quizBtnH;
 		for (let i = 0; i < 4; i++) {
-			const b = makeButton({
-				label: ' ',
-				width: bw,
-				height: bh,
-				fontSize: px(24),
-				hitScale: 1.1,
-				fill: UI.quiz,
-				rim: UI.gold,
-			});
-			b.userData.plate.renderOrder = 40;
-			if (b.userData.rim) b.userData.rim.renderOrder = 39;
-			b.userData.caption.maxWidth = bw - 0.03;
-			b.userData.caption.position.z = 0.05;
-			liftText(b.userData.caption, 50);
-			b.visible = false;
-			this.quizHud.add(b);
-			this.quizBtns.push(b);
+			const g = new THREE.Group();
+			const rim = new THREE.Mesh(
+				new THREE.PlaneGeometry(bw + 0.004, bh + 0.004),
+				new THREE.MeshBasicMaterial({
+					color: UI.gold,
+					depthTest: false,
+					depthWrite: false,
+					transparent: true,
+				}),
+			);
+			rim.position.z = -0.001;
+			rim.renderOrder = 39;
+			const plate = new THREE.Mesh(
+				new THREE.PlaneGeometry(bw, bh),
+				new THREE.MeshBasicMaterial({
+					color: UI.quiz,
+					transparent: true,
+					opacity: 0.94,
+					depthTest: false,
+					depthWrite: false,
+				}),
+			);
+			plate.renderOrder = 40;
+			const cap = makeCanvasCaption(bw - 0.02, bh);
+			const hit = new THREE.Mesh(
+				new THREE.PlaneGeometry(bw * 1.1, bh * 1.1),
+				new THREE.MeshBasicMaterial({ visible: false, depthTest: false, depthWrite: false }),
+			);
+			hit.renderOrder = 41;
+			g.add(rim, plate, cap, hit);
+			g.userData.plate = plate;
+			g.userData.rim = rim;
+			g.userData.caption = cap;
+			g.userData.hit = hit;
+			g.visible = false;
+			this.quizHud.add(g);
+			this.quizBtns.push(g);
 		}
 		this.quizDots = new THREE.Group();
 		this.quizDots.position.set(0, 0.175, 0.03);
@@ -1224,7 +1302,7 @@ export class Lesson {
 			const b = this.quizBtns[i];
 			if (!b) return;
 			b.userData.caption.text = `${'ABCD'[i]}. ${c}`;
-			b.userData.caption.sync(() => this.liftQuizText());
+			paintCaption(b.userData.caption, `${'ABCD'[i]}. ${c}`);
 			b.visible = true;
 		});
 		this.liftQuizText();
@@ -1267,8 +1345,9 @@ export class Lesson {
 	liftQuizText() {
 		for (const t of [this.quizTitle, this.quizBody]) liftText(t, 45);
 		for (const b of this.quizBtns || []) {
-			liftText(b.userData?.caption, 50);
 			if (b.userData.plate) b.userData.plate.renderOrder = 40;
+			if (b.userData.rim) b.userData.rim.renderOrder = 39;
+			if (b.userData.caption) b.userData.caption.renderOrder = 80;
 		}
 	}
 
