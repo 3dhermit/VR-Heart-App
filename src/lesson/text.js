@@ -250,3 +250,89 @@ export function setButtonLabel(btn, label) {
 	cap.sync(() => liftText(cap, cap.renderOrder || 32));
 	return btn;
 }
+
+function uiMat(color) {
+	return new THREE.MeshBasicMaterial({
+		color,
+		depthTest: false,
+		depthWrite: false,
+		transparent: true,
+		side: THREE.DoubleSide,
+	});
+}
+
+/** Circular gold-rim disc with a mesh icon. Hit pad is 2× diameter. */
+export function makeIconButton({ diameter = 0.056, hitScale = 2, fill = UI.ink, rim = UI.gold, icon = null }) {
+	const g = new THREE.Group();
+	const r = diameter / 2;
+	const plate = new THREE.Mesh(new THREE.CircleGeometry(r * 0.9, 40), uiMat(fill));
+	const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.9, r, 40), uiMat(rim));
+	ring.position.z = 0.001;
+	plate.renderOrder = 28;
+	ring.renderOrder = 29;
+	const hit = new THREE.Mesh(
+		new THREE.CircleGeometry(r * hitScale, 24),
+		new THREE.MeshBasicMaterial({ visible: false, depthTest: false, depthWrite: false }),
+	);
+	hit.renderOrder = 40;
+	g.add(plate, ring, hit);
+	if (icon) {
+		icon.position.z = 0.012;
+		icon.traverse((o) => {
+			o.renderOrder = 32;
+			if (o.material) {
+				o.material.depthTest = false;
+				o.material.depthWrite = false;
+			}
+		});
+		g.add(icon);
+	}
+	g.userData.plate = plate;
+	g.userData.rim = ring;
+	g.userData.hit = hit;
+	g.userData.caption = null;
+	return g;
+}
+
+export function iconHome() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const body = new THREE.Mesh(new THREE.PlaneGeometry(0.016, 0.012), m);
+	body.position.y = -0.004;
+	const roof = new THREE.Mesh(new THREE.CircleGeometry(0.013, 3), m);
+	roof.rotation.z = Math.PI / 2;
+	roof.position.y = 0.007;
+	g.add(body, roof);
+	return g;
+}
+
+/** dir −1 = back, +1 = next */
+export function iconChevron(dir = 1) {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const a = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.0032), m);
+	const b = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.0032), m);
+	a.rotation.z = (dir * Math.PI) / 4;
+	b.rotation.z = (dir * -Math.PI) / 4;
+	a.position.set(dir * -0.002, 0.0055, 0);
+	b.position.set(dir * -0.002, -0.0055, 0);
+	g.add(a, b);
+	return g;
+}
+
+export function iconPlay() {
+	const tri = new THREE.Mesh(new THREE.CircleGeometry(0.011, 3), uiMat(UI.gold));
+	tri.rotation.z = 0;
+	return tri;
+}
+
+export function iconPass() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const a = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), m);
+	const b = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), m);
+	a.position.x = -0.005;
+	b.position.x = 0.005;
+	g.add(a, b);
+	return g;
+}

@@ -18,7 +18,7 @@ import {
 	vocabStems,
 	waypointStems,
 } from './audio.js';
-import { Panel, UI, btnHit, liftText, makeButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
+import { Panel, UI, btnHit, iconChevron, iconHome, iconPass, iconPlay, liftText, makeButton, makeIconButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
 import { loadLessonScript, scriptJoin } from './script.js';
 import { VideoScreen } from './video.js';
 
@@ -235,16 +235,20 @@ export class Lesson {
 		this.continueBtn.userData.plate.renderOrder = 28;
 		this.continueBtn.userData.caption.position.z = 0.012;
 		liftText(this.continueBtn.userData.caption, 32);
-		this.playBtn = makeButton({ label: 'Play video', width: hudW, height: hudH, fontSize: hudFs });
-		this.passBtn = makeButton({ label: 'Passthrough', width: hudW, height: hudH, fontSize: hudFs });
 		this.hudBtns = new THREE.Group();
 		this.hudBtns.position.set(0, 0, -0.5);
 		const hudY = -0.20;
-		const hudX = 0.19;
-		this.playBtn.position.set(-hudX, hudY, 0);
-		this.passBtn.position.set(0, hudY, 0);
-		this.restartBtn = makeButton({ label: 'Restart', width: hudW, height: hudH, fontSize: hudFs });
-		this.restartBtn.position.set(hudX, hudY, 0);
+		this.homeBtn = makeIconButton({ icon: iconHome() });
+		this.backBtn = makeIconButton({ icon: iconChevron(-1) });
+		this.nextBtn = makeIconButton({ icon: iconChevron(1) });
+		this.playBtn = makeIconButton({ diameter: 0.048, icon: iconPlay() });
+		this.passBtn = makeIconButton({ diameter: 0.048, icon: iconPass() });
+		this.restartBtn = this.homeBtn;
+		this.homeBtn.position.set(-0.12, hudY, 0);
+		this.backBtn.position.set(0, hudY, 0);
+		this.nextBtn.position.set(0.12, hudY, 0);
+		this.playBtn.position.set(-0.26, hudY, 0);
+		this.passBtn.position.set(0.26, hudY, 0);
 		this.yesBtn = makeButton({ label: 'Yes', width: hudW, height: hudH, fontSize: hudFs });
 		this.noBtn = makeButton({ label: 'No', width: hudW, height: hudH, fontSize: hudFs });
 		this.yesBtn.position.set(-0.1, hudY - 0.10, 0);
@@ -257,7 +261,7 @@ export class Lesson {
 			anchorX: 'center',
 			anchorY: 'middle',
 			align: 'center',
-			color: 0xffffff,
+			color: UI.gold,
 		});
 		this.restartAsk.text = 'Restart?';
 		this.restartAsk.sync();
@@ -265,7 +269,16 @@ export class Lesson {
 		this.restartAsk.visible = false;
 		this.restartAsk.material.depthTest = false;
 		this.restartAsk.renderOrder = 41;
-		this.hudBtns.add(this.playBtn, this.passBtn, this.restartBtn, this.yesBtn, this.noBtn, this.restartAsk);
+		this.hudBtns.add(
+			this.homeBtn,
+			this.backBtn,
+			this.nextBtn,
+			this.playBtn,
+			this.passBtn,
+			this.yesBtn,
+			this.noBtn,
+			this.restartAsk,
+		);
 		this.player.add(this.continueBtn);
 		this.buildStepDots();
 		this.buildIntro();
@@ -895,6 +908,7 @@ export class Lesson {
 		const rim = this.continueBtn.userData.rim;
 		plate.material.color.setHex(UI.ink);
 		if (rim?.material) rim.material.color.setHex(on ? UI.gold : UI.goldDim);
+		if (this.nextBtn?.userData?.rim?.material) this.nextBtn.userData.rim.material.color.setHex(on ? UI.gold : UI.goldDim);
 		this.continueBtn.userData.caption.color = on ? 0xffffff : 0x8a97a3;
 		this.continueBtn.userData.caption.sync(() => {
 			liftText(this.continueBtn.userData.caption, 32);
@@ -1563,7 +1577,8 @@ export class Lesson {
 		this.playClip('hud:passthrough');
 		this.passthrough = !this.passthrough;
 		if (this.sky) this.sky.visible = !this.passthrough;
-		setButtonLabel(this.passBtn, this.passthrough ? '360 sky' : 'Passthrough');
+		if (this.passBtn?.userData?.caption) setButtonLabel(this.passBtn, this.passthrough ? '360 sky' : 'Passthrough');
+		if (this.passBtn?.userData?.rim?.material) this.passBtn.userData.rim.material.color.setHex(this.passthrough ? 0x8fe3a0 : UI.gold);
 		return true;
 	}
 
@@ -1584,6 +1599,9 @@ export class Lesson {
 			return 'quiz-audio';
 		if (this.continueOn && this._continuePick !== false && this.continueBtn.visible && this.ray.intersectObject(btnHit(this.continueBtn), false).length)
 			return 'continue';
+		if (this.nextBtn?.visible && this.ray.intersectObject(btnHit(this.nextBtn), false).length) return 'next';
+		if (this.backBtn?.visible && this.ray.intersectObject(btnHit(this.backBtn), false).length) return 'back';
+		if (this.homeBtn?.visible && this.ray.intersectObject(btnHit(this.homeBtn), false).length) return 'home';
 		if (this.playBtn.visible && this.ray.intersectObject(btnHit(this.playBtn), false).length) return 'play';
 		if (this.passBtn?.visible && this.ray.intersectObject(btnHit(this.passBtn), false).length) return 'pass';
 		if (this.yesBtn?.visible && this.ray.intersectObject(btnHit(this.yesBtn), false).length) return 'restart-yes';
@@ -1625,6 +1643,18 @@ export class Lesson {
 		}
 		if (ui === 'continue') {
 			const hit = this.ray.intersectObject(btnHit(this.continueBtn), false)[0];
+			return { dist: hit?.distance ?? null, ui, partId: null };
+		}
+		if (ui === 'next') {
+			const hit = this.ray.intersectObject(btnHit(this.nextBtn), false)[0];
+			return { dist: hit?.distance ?? null, ui, partId: null };
+		}
+		if (ui === 'back') {
+			const hit = this.ray.intersectObject(btnHit(this.backBtn), false)[0];
+			return { dist: hit?.distance ?? null, ui, partId: null };
+		}
+		if (ui === 'home') {
+			const hit = this.ray.intersectObject(btnHit(this.homeBtn), false)[0];
 			return { dist: hit?.distance ?? null, ui, partId: null };
 		}
 		if (ui === 'play') {
