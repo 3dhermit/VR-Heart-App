@@ -337,3 +337,15 @@ export function iconPass() {
 	g.add(a, b);
 	return g;
 }
+
+/** Circular arrow. Home is the house; this is start-over. */
+export function iconRestart() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const arc = new THREE.Mesh(new THREE.RingGeometry(0.007, 0.011, 28, 1, 0.55, Math.PI * 1.55), m);
+	const tip = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 3), m);
+	tip.rotation.z = -0.55;
+	tip.position.set(0.008, 0.007, 0);
+	g.add(arc, tip);
+	return g;
+}

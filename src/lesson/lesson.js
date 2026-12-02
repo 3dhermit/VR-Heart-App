@@ -18,7 +18,7 @@ import {
 	vocabStems,
 	waypointStems,
 } from './audio.js';
-import { Panel, UI, btnHit, iconChevron, iconHome, iconPass, iconPlay, liftText, makeButton, makeIconButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
+import { Panel, UI, btnHit, iconChevron, iconHome, iconPass, iconPlay, iconRestart, liftText, makeButton, makeIconButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
 import { loadLessonScript, scriptJoin } from './script.js';
 import { VideoScreen } from './video.js';
 
@@ -141,9 +141,14 @@ export class Lesson {
 
 	applyCardText(st) {
 		if (!st) return;
+		if (this.goal) {
+			this.goal.text = st.title || '';
+			this.goal.visible = !this._awaitIntro && !this.quiz;
+			this.goal.sync(() => liftText(this.goal, 18));
+		}
 		const card = this.scriptText(`${st.id}.${this.level}`, st.id);
 		if (card) this.prompt.set(card);
-		else this.prompt.set(`${st.title}\n\n${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`);
+		else this.prompt.set(`${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`);
 		const fb = this.scriptText(`${st.id}.feedback.${this.level}`, `${st.id}.feedback`);
 		this.say(fb || this.misconceptionFor(st.id));
 		if (fb) this.playClip(`feedback:${st.id}`);
@@ -175,7 +180,7 @@ export class Lesson {
 		const rad = (d) => (d * Math.PI) / 180;
 		const p = 0.5;
 		this.ui.panelZ = -p;
-		this.ui.panelX = 0.24;
+		this.ui.panelX = 0;
 		this.ui.panelW = 0.38;
 		this.ui.promptText = p * Math.tan(rad(g.promptText));
 		this.ui.feedText = p * Math.tan(rad(g.feedText));
@@ -218,9 +223,20 @@ export class Lesson {
 		this.promptSpeaker.visible = false;
 		this.prompt.group.add(this.promptSpeaker);
 		this.promptClip = [];
-		// The plate is sized from the same angular spec as everything else, so it stays the same
-		// apparent size on the lens when the card moves closer to or further from the face.
-		// Tiny stand-ins — later swapped for designed image plates.
+		this.goal = makeText({
+			fontSize: promptText * 0.9,
+			maxWidth: panelW,
+			anchorX: 'center',
+			anchorY: 'bottom',
+			align: 'center',
+			color: UI.gold,
+			lineHeight: 1.2,
+		});
+		this.goal.renderOrder = 18;
+		this.goal.material.depthTest = false;
+		this.root.add(this.goal);
+		// Continue slab is gone: Next on the diamond is the only advance. Keep the mesh so
+		// pick/fade paths stay safe, but never show it.
 		const hudW = 0.088;
 		const hudH = 0.026;
 		const hudFs = 0.012;
@@ -235,24 +251,28 @@ export class Lesson {
 		this.continueBtn.userData.plate.renderOrder = 28;
 		this.continueBtn.userData.caption.position.z = 0.012;
 		liftText(this.continueBtn.userData.caption, 32);
+		this.continueBtn.visible = false;
 		this.hudBtns = new THREE.Group();
 		this.hudBtns.position.set(0, 0, -0.5);
-		const hudY = -0.20;
+		const hudY = 0.24;
+		const d = 0.052;
 		this.homeBtn = makeIconButton({ icon: iconHome() });
 		this.backBtn = makeIconButton({ icon: iconChevron(-1) });
 		this.nextBtn = makeIconButton({ icon: iconChevron(1) });
+		this.restartBtn = makeIconButton({ icon: iconRestart() });
 		this.playBtn = makeIconButton({ diameter: 0.048, icon: iconPlay() });
 		this.passBtn = makeIconButton({ diameter: 0.048, icon: iconPass() });
-		this.restartBtn = this.homeBtn;
-		this.homeBtn.position.set(-0.12, hudY, 0);
-		this.backBtn.position.set(0, hudY, 0);
-		this.nextBtn.position.set(0.12, hudY, 0);
-		this.playBtn.position.set(-0.26, hudY, 0);
-		this.passBtn.position.set(0.26, hudY, 0);
+		this.homeBtn.position.set(0, hudY + d, 0);
+		this.backBtn.position.set(-d, hudY, 0);
+		this.nextBtn.position.set(d, hudY, 0);
+		this.restartBtn.position.set(0, hudY - d, 0);
+		this.playBtn.position.set(-0.18, hudY, 0);
+		this.passBtn.position.set(0.18, hudY, 0);
+		this.passBtn.visible = false;
 		this.yesBtn = makeButton({ label: 'Yes', width: hudW, height: hudH, fontSize: hudFs });
 		this.noBtn = makeButton({ label: 'No', width: hudW, height: hudH, fontSize: hudFs });
-		this.yesBtn.position.set(-0.1, hudY - 0.10, 0);
-		this.noBtn.position.set(0.1, hudY - 0.10, 0);
+		this.yesBtn.position.set(-0.1, hudY - 0.14, 0);
+		this.noBtn.position.set(0.1, hudY - 0.14, 0);
 		this.yesBtn.visible = false;
 		this.noBtn.visible = false;
 		this.restartAsk = makeText({
@@ -265,7 +285,7 @@ export class Lesson {
 		});
 		this.restartAsk.text = 'Restart?';
 		this.restartAsk.sync();
-		this.restartAsk.position.set(0, hudY - 0.068, 0.008);
+		this.restartAsk.position.set(0, hudY - 0.10, 0.008);
 		this.restartAsk.visible = false;
 		this.restartAsk.material.depthTest = false;
 		this.restartAsk.renderOrder = 41;
@@ -273,6 +293,7 @@ export class Lesson {
 			this.homeBtn,
 			this.backBtn,
 			this.nextBtn,
+			this.restartBtn,
 			this.playBtn,
 			this.passBtn,
 			this.yesBtn,
@@ -293,6 +314,7 @@ export class Lesson {
 		// Face the seated player origin once. Do NOT copy head yaw each frame — that made
 		// the cards swing left/right with every look.
 		for (const head of this.uiParts) head.lookAt(0, eyeY, 0);
+		if (this.goal) this.goal.lookAt(0, eyeY, 0);
 
 		// World-locked lecture clip. Not tied to a step: the Play video plate is always available.
 		this.video = new VideoScreen({
@@ -306,7 +328,7 @@ export class Lesson {
 		this.video.dist = 0.5;
 		this.video.fovDeg = 16;
 		this.video.followHead = false;
-		this.video.dock = { x: 0.40, y: -0.20, z: -0.5 };
+		this.video.dock = { x: 0.22, y: 0.24, z: -0.5 };
 		this.videoHover = null;
 	}
 
@@ -394,12 +416,27 @@ export class Lesson {
 			this.quizHud.add(b);
 			this.quizBtns.push(b);
 		}
+		this.quizDots = new THREE.Group();
+		this.quizDots.position.set(0, 0.175, 0.03);
+		this.quizHud.add(this.quizDots);
+		const qn = (this.data.quiz || []).length || 4;
+		const qgeo = new THREE.CircleGeometry(0.004, 16);
+		for (let i = 0; i < qn; i++) {
+			const d = new THREE.Mesh(
+				qgeo,
+				new THREE.MeshBasicMaterial({ color: 0x3a4550, depthTest: false, depthWrite: false }),
+			);
+			d.position.x = (i - (qn - 1) / 2) * 0.016;
+			d.renderOrder = 46;
+			d.raycast = () => {};
+			this.quizDots.add(d);
+		}
 	}
 
 	/** Five dots above the HUD chips. Progress is the dots, not "Step 3 of 5" copy. */
 	buildStepDots() {
 		this.stepDots = new THREE.Group();
-		this.stepDots.position.set(0, -0.13, 0);
+		this.stepDots.position.set(0, 0.36, 0);
 		this.hudBtns.add(this.stepDots);
 		const n = this.steps.length;
 		const gap = 0.014;
@@ -421,6 +458,14 @@ export class Lesson {
 		this.stepDots.children.forEach((d, i) => {
 			d.material.color.setHex(i < this.i ? 0x8fe3a0 : i === this.i ? 0xffffff : 0x3a4550);
 			d.scale.setScalar(i === this.i ? 1.3 : 1);
+		});
+	}
+
+	updateQuizDots(n) {
+		if (!this.quizDots) return;
+		this.quizDots.children.forEach((d, i) => {
+			d.material.color.setHex(i < n ? 0x8fe3a0 : i === n ? 0xffffff : 0x3a4550);
+			d.scale.setScalar(i === n ? 1.3 : 1);
 		});
 	}
 
@@ -918,11 +963,11 @@ export class Lesson {
 		else if (!on) this.fadeContinue(false);
 	}
 
-	fadeContinue(show) {
-		const from = this._contOp ?? (show ? 0 : 1);
-		this._continuePick = !!show;
-		this._contFade = { from, to: show ? 1 : 0, t: 0, dur: show ? 0.25 : 0.2 };
-		this.continueBtn.visible = true;
+	fadeContinue(_show) {
+		this._continuePick = false;
+		if (this.continueBtn) this.continueBtn.visible = false;
+		this._contFade = null;
+		this._contOp = 0;
 	}
 
 	setContinueFade(k) {
@@ -966,42 +1011,43 @@ export class Lesson {
 	}
 
 	placeContinueOnHeart() {
-		if (!this.continueBtn || !this.model?.group) return;
+		if (this.continueBtn) this.continueBtn.visible = false;
+	}
+
+	/** Gold title + dark plate stacked above the heart AABB. */
+	placeInstructionCards() {
+		if (this._awaitIntro || this.quiz) {
+			if (this.goal) this.goal.visible = false;
+			return;
+		}
+		if (!this.model?.group) return;
+		if (this.goal) this.goal.visible = !!(this.goal.text || '').trim();
+		if (!this.prompt?.group.visible && !this.feedback?.group.visible && !this.goal?.visible) return;
 		const box = new THREE.Box3().setFromObject(this.model.group);
 		const c = box.getCenter(new THREE.Vector3());
+		const ph = this.prompt.height || 0.04;
+		const fh = this.feedback.height || 0;
+		const gap = fh ? 0.012 : 0;
+		const goalH = 0.028;
+		const stack = goalH + 0.01 + ph + gap + fh;
 		const eye = this.camera.getWorldPosition(new THREE.Vector3());
 		const toward = eye.clone().sub(c);
 		toward.y = 0;
 		if (toward.lengthSq() < 1e-8) toward.set(0, 0, 1);
 		toward.normalize();
-		// Park under the organ, then step toward the student so the mesh does not swallow the chip.
-		c.y = box.min.y - 0.06 - (this._contY || 0);
-		c.addScaledVector(toward, 0.05);
-		this.player.worldToLocal(c);
-		this.continueBtn.position.copy(c);
-		this.continueBtn.lookAt(0, this.ui.eyeY, 0);
-	}
-
-	/** Right of the heart, stacked above its centre; follows explode like the quiz card. */
-	placeInstructionCards() {
-		if (this._awaitIntro || this.quiz) return;
-		if (!this.model?.group) return;
-		if (!this.prompt?.group.visible && !this.feedback?.group.visible) return;
-		const box = new THREE.Box3().setFromObject(this.model.group);
-		const c = box.getCenter(new THREE.Vector3());
-		const size = box.getSize(new THREE.Vector3());
-		const cardW = this.ui.panelW || 0.38;
-		const gap = 0.05;
-		const ph = this.prompt.height || 0.04;
-		const fh = this.feedback.height || 0;
-		const stack = ph + (fh ? 0.012 + fh : 0);
 		const pos = c.clone();
-		pos.x += size.x * 0.5 + gap + cardW * 0.5;
-		pos.y += size.y * 0.35;
+		pos.y = box.max.y + 0.14 + stack;
+		pos.addScaledVector(toward, 0.04);
 		this.player.worldToLocal(pos);
-		const bottom = pos.y - stack * 0.5;
-		this.feedback.group.position.set(pos.x, bottom + fh, pos.z);
-		this.prompt.group.position.set(pos.x, bottom + fh + (fh ? 0.012 : 0) + ph, pos.z);
+		const x = pos.x;
+		const z = pos.z;
+		let y = pos.y;
+		if (this.goal) this.goal.position.set(x, y, z);
+		y -= goalH + 0.01;
+		this.prompt.group.position.set(x, y, z);
+		y -= ph + gap;
+		this.feedback.group.position.set(x, y - (fh ? 0 : 0), z);
+		if (fh) this.feedback.group.position.y = y;
 	}
 
 	tweenFactor(to, dur) {
@@ -1039,6 +1085,7 @@ export class Lesson {
 		if (this.passBtn) this.passBtn.visible = false;
 		this.prompt.group.visible = false;
 		this.feedback.group.visible = false;
+		if (this.goal) this.goal.visible = false;
 		this.labelGroup.visible = false;
 		this.lineGroup.visible = false;
 		this.waypointGroup.visible = false;
@@ -1061,6 +1108,7 @@ export class Lesson {
 		});
 		this.liftQuizText();
 		this.quizHud.visible = true;
+		this.updateQuizDots(n);
 		this.stopLessonAudio();
 		this.bindQuizClip(n);
 		this.placeQuizNearRA();
@@ -1084,7 +1132,7 @@ export class Lesson {
 		for (const b of this.quizBtns || []) b.visible = false;
 		this.fadeContinue(this.continueOn);
 		this.playBtn.visible = true;
-		if (this.passBtn) this.passBtn.visible = true;
+		if (this.passBtn) this.passBtn.visible = false;
 		this.prompt.group.visible = true;
 		this.feedback.group.visible = true;
 		const a = this.steps[this.i]?.action || {};
@@ -1423,6 +1471,7 @@ export class Lesson {
 		return [
 			this.prompt.group,
 			this.feedback.group,
+			this.goal,
 			this.labelGroup,
 			this.lineGroup,
 			this.waypointGroup,
@@ -1432,7 +1481,7 @@ export class Lesson {
 			this.selLine,
 			this.quizHud,
 			this.intro,
-		];
+		].filter(Boolean);
 	}
 
 	hideForVideo() {
@@ -1551,6 +1600,7 @@ export class Lesson {
 	askRestart() {
 		this._restartAsk = true;
 		if (this.restartBtn) this.restartBtn.visible = false;
+		if (this.homeBtn) this.homeBtn.visible = false;
 		if (this.yesBtn) this.yesBtn.visible = true;
 		if (this.noBtn) this.noBtn.visible = true;
 		if (this.restartAsk) this.restartAsk.visible = true;
@@ -1561,6 +1611,7 @@ export class Lesson {
 	hideRestartConfirm() {
 		this._restartAsk = false;
 		if (this.restartBtn) this.restartBtn.visible = true;
+		if (this.homeBtn) this.homeBtn.visible = true;
 		if (this.yesBtn) this.yesBtn.visible = false;
 		if (this.noBtn) this.noBtn.visible = false;
 		if (this.restartAsk) this.restartAsk.visible = false;
@@ -1599,7 +1650,7 @@ export class Lesson {
 			return 'quiz-audio';
 		if (this.continueOn && this._continuePick !== false && this.continueBtn.visible && this.ray.intersectObject(btnHit(this.continueBtn), false).length)
 			return 'continue';
-		if (this.nextBtn?.visible && this.ray.intersectObject(btnHit(this.nextBtn), false).length) return 'next';
+		if (this.nextBtn?.visible && this.continueOn && this.ray.intersectObject(btnHit(this.nextBtn), false).length) return 'next';
 		if (this.backBtn?.visible && this.ray.intersectObject(btnHit(this.backBtn), false).length) return 'back';
 		if (this.homeBtn?.visible && this.ray.intersectObject(btnHit(this.homeBtn), false).length) return 'home';
 		if (this.playBtn.visible && this.ray.intersectObject(btnHit(this.playBtn), false).length) return 'play';
