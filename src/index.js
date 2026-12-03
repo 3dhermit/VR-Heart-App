@@ -47,7 +47,6 @@ async function boot() {
 	});
 	model.place(lessonData.runtime.tablePlacement);
 	model.explodeGain = lessonData.runtime.explodeGain ?? 0.55;
-	g.player.add(model.group);
 
 	lesson = new Lesson({
 		player: g.player,
@@ -59,7 +58,7 @@ async function boot() {
 		debug: DEBUG,
 		sky: g.sky,
 	});
-	g.player.add(lesson.root);
+	lesson.stage.add(model.group);
 
 	status.visible = false;
 	const jump = parseStepParam(params.get('step'));
@@ -135,6 +134,7 @@ function setupScene({ scene, camera, renderer, player, controllers, controls, sk
 			else if (e.key === 'Enter' || e.key === ' ') lesson.select(lesson.hover);
 			else if (e.key === 'v') lesson.video?.isOpen ? lesson.closeVideo() : lesson.openVideo();
 			else if (e.key === 'p') lesson.togglePassthrough();
+			else if (e.key === 'c') lesson.recenterToGaze();
 			else if (e.key === 'r') lesson.reset();
 			else if (e.key >= '1' && e.key <= '9') lesson.jumpTo(+e.key - 1);
 		});
@@ -200,6 +200,27 @@ function onFrame(delta, _time, globals) {
 		}
 	} else {
 		lesson._resetHold = 0;
+	}
+
+	let recenterHeld = false;
+	for (const hand of ['left', 'right']) {
+		const gp = controllers[hand]?.gamepad;
+		if (!gp) continue;
+		const n = gp.gamepad?.buttons?.length || 0;
+		for (let i = 6; i < n; i++) {
+			if (gp.getButtonByIndex(i)) recenterHeld = true;
+		}
+		if (gp.getButtonByIndex(5)) recenterHeld = true;
+	}
+	if (g.renderer.xr.isPresenting && recenterHeld) {
+		lesson._recenterHold = (lesson._recenterHold || 0) + delta;
+		if (lesson._recenterHold >= 0.4 && !lesson._recentered) {
+			lesson._recentered = true;
+			lesson.recenterToGaze();
+		}
+	} else {
+		lesson._recenterHold = 0;
+		lesson._recentered = false;
 	}
 
 	if (hud) {

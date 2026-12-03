@@ -106,6 +106,12 @@ export class Lesson {
 		this.model = model;
 		this.data = data;
 		this.sky = sky;
+		this.stage = player.getObjectByName('stage');
+		if (!this.stage) {
+			this.stage = new THREE.Group();
+			this.stage.name = 'stage';
+			player.add(this.stage);
+		}
 		this.passthrough = false;
 		this.level = level || data.defaultLevel || 'hs';
 		this.debug = debug;
@@ -120,7 +126,7 @@ export class Lesson {
 		this.lineGroup = new THREE.Group();
 		this.waypointGroup = new THREE.Group();
 		this.root.add(this.lineGroup, this.labelGroup, this.waypointGroup);
-		this.player.add(this.root);
+		this.stage.add(this.root);
 
 		const u = (data.runtime || {}).ui || {};
 		// Authored in DEGREES of view, not metres. A headset student does not see centimetres:
@@ -350,10 +356,10 @@ export class Lesson {
 			this.noBtn,
 			this.restartAsk,
 		);
-		this.player.add(this.continueBtn);
+		this.stage.add(this.continueBtn);
 		this.buildStepDots();
 		this.buildIntro();
-		this.player.add(this.hudBtns);
+		this.stage.add(this.hudBtns);
 		this.hudBtns.lookAt(0, eyeY, 0);
 		this.root.add(this.prompt.group, this.feedback.group);
 
@@ -398,7 +404,7 @@ export class Lesson {
 		this.quizCardW = 0.4;
 		this.quizHud = new THREE.Group();
 		this.quizHud.visible = false;
-		this.player.add(this.quizHud);
+		this.stage.add(this.quizHud);
 
 		const cardW = this.quizCardW;
 		this.quizBack = new THREE.Mesh(
@@ -651,7 +657,7 @@ export class Lesson {
 		this.intro = new THREE.Group();
 		this.intro.position.set(0, 1.4, -0.48);
 		this.intro.visible = false;
-		this.player.add(this.intro);
+		this.stage.add(this.intro);
 		this.introText = makeText({
 			fontSize: 0.028,
 			maxWidth: 0.55,
@@ -1020,13 +1026,13 @@ export class Lesson {
 		g.add(bg);
 		this.placeRing = g;
 		this.placeArc = null;
-		this.player.add(g);
+		this.stage.add(g);
 		this.updatePlaceRing();
 	}
 
 	hidePlaceRing() {
 		if (!this.placeRing) return;
-		this.player.remove(this.placeRing);
+		this.stage.remove(this.placeRing);
 		this.placeRing.traverse((o) => {
 			if (o.geometry) o.geometry.dispose();
 			if (o.material) o.material.dispose();
@@ -1070,7 +1076,7 @@ export class Lesson {
 		const box = new THREE.Box3().setFromObject(this.model.group);
 		const c = box.getCenter(new THREE.Vector3());
 		c.y = box.min.y - 0.03;
-		this.player.worldToLocal(c);
+		this.stage.worldToLocal(c);
 		this.placeRing.position.copy(c);
 	}
 
@@ -1233,7 +1239,7 @@ export class Lesson {
 		const pos = c.clone();
 		pos.y = box.max.y + 0.1 + stack;
 		pos.addScaledVector(toward, 0.04);
-		this.player.worldToLocal(pos);
+		this.stage.worldToLocal(pos);
 		const x = pos.x;
 		const z = pos.z;
 		let y = pos.y;
@@ -1376,9 +1382,9 @@ export class Lesson {
 		const cardW = this.quizCardW || 0.4;
 		const gap = 0.03;
 		const pos = ra.clone().addScaledVector(right, -(rad + gap + cardW / 2));
-		this.player.worldToLocal(pos);
+		this.stage.worldToLocal(pos);
 		this.quizHud.position.copy(pos);
-		const parentQ = this.player.getWorldQuaternion(new THREE.Quaternion());
+		const parentQ = this.stage.getWorldQuaternion(new THREE.Quaternion());
 		this.quizHud.quaternion.copy(parentQ.invert()).multiply(camQ);
 	}
 
@@ -1862,6 +1868,16 @@ export class Lesson {
 		if (controllers?.right?.raySpace?.visible) return 'right';
 		if (controllers?.left?.raySpace?.visible) return 'left';
 		return this.lastHand;
+	}
+
+	/** Yaw+slide the lesson so the heart sits in front of the current look. Horizon stays level. */
+	recenterToGaze() {
+		const cam = this.camera;
+		this._recenterEuler = this._recenterEuler || new THREE.Euler();
+		this._recenterEuler.setFromQuaternion(cam.quaternion, 'YXZ');
+		this.stage.rotation.set(0, this._recenterEuler.y, 0);
+		this.stage.position.x = cam.position.x;
+		this.stage.position.z = cam.position.z;
 	}
 
 	askRestart() {

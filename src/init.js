@@ -77,6 +77,9 @@ export async function init(setupScene = () => {}, onFrame = () => {}) {
 	const player = new THREE.Group();
 	scene.add(player);
 	player.add(camera);
+	const stage = new THREE.Group();
+	stage.name = 'stage';
+	player.add(stage);
 
 	const controllerModelFactory = new XRControllerModelFactory();
 	const controllers = {
@@ -143,6 +146,7 @@ export async function init(setupScene = () => {}, onFrame = () => {}) {
 		camera,
 		renderer,
 		player,
+		stage,
 		controllers,
 		controls,
 	};
