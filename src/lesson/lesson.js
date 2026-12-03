@@ -603,7 +603,6 @@ export class Lesson {
 	}
 
 	playIntroAudio() {
-		this.introTimer = Math.max(this.introTimer, 14);
 		return this.clips.play(this.introClip);
 	}
 
@@ -714,10 +713,15 @@ export class Lesson {
 		this._awaitIntro = false;
 		this.introTimer = 0;
 		this._introFade = null;
+		this._heartFade = null;
+		this._introInDone = false;
+		this._introOutArmed = false;
 		if (this.intro) this.intro.visible = false;
 		this.stopLessonAudio();
 		this.enterStep(i);
 		this.setCardFade(1);
+		this.model.setReveal(1);
+		this.setHudFade(1);
 		return this.steps[this.i];
 	}
 
@@ -727,7 +731,14 @@ export class Lesson {
 		this.fadeContinue(false);
 		if (this.prompt) this.prompt.group.visible = false;
 		if (this.feedback) this.feedback.group.visible = false;
-		this.introTimer = 10;
+		if (this.goal) this.goal.visible = false;
+		this.introTimer = 0;
+		this._introInDone = false;
+		this._introOutArmed = false;
+		this._introHeard = false;
+		this._heartFade = null;
+		if (this.model) this.model.setReveal(0);
+		this.setHudFade(0);
 		if (this.intro) this.intro.visible = true;
 		if (this.introText) this.introText.fillOpacity = 0;
 		this._introFade = { from: 0, to: 1, t: 0, dur: 0.55 };
@@ -736,8 +747,39 @@ export class Lesson {
 
 	dismissIntro() {
 		if (!this.intro?.visible && !this._awaitIntro) return;
-		this.introTimer = 0;
 		this.stopLessonAudio();
+		this._introOutArmed = true;
+		this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.35 };
+	}
+
+	setHudFade(k) {
+		if (!this.hudBtns) return;
+		const t = Math.max(0, Math.min(1, k));
+		this.hudBtns.visible = t > 0.02;
+		this.hudBtns.traverse((o) => {
+			const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+			for (const m of mats) {
+				if (!m || m.visible === false) continue;
+				m.transparent = true;
+				m.opacity = t;
+			}
+		});
+	}
+
+	beginHeartFade() {
+		this._heartFade = { from: 0, to: 1, t: 0, dur: 0.9 };
+		if (this.model) this.model.setReveal(0);
+	}
+
+	tickHeartFade(dt) {
+		if (!this._heartFade) return;
+		this._heartFade.t += dt;
+		const k = Math.min(1, this._heartFade.t / this._heartFade.dur);
+		const e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
+		const v = this._heartFade.from + (this._heartFade.to - this._heartFade.from) * e;
+		this.model.setReveal(v);
+		this.setHudFade(v);
+		if (k >= 1) this._heartFade = null;
 	}
 
 	tickIntro(dt) {
@@ -745,10 +787,8 @@ export class Lesson {
 			if (this.intro) this.intro.visible = false;
 			return;
 		}
-		if (this._awaitIntro || this.intro?.visible) this.introTimer -= dt;
-		if (this.introTimer <= 0 && this._introFade?.to !== 0 && (this.intro?.visible || this._awaitIntro)) {
-			this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.45 };
-		}
+		this.tickHeartFade(dt);
+		if (!(this._awaitIntro || this.intro?.visible)) return;
 		if (this._introFade) {
 			this._introFade.t += dt;
 			const k = Math.min(1, this._introFade.t / this._introFade.dur);
@@ -761,10 +801,23 @@ export class Lesson {
 				if (out) {
 					if (this.intro) this.intro.visible = false;
 					this._awaitIntro = false;
+					this.setHudFade(0);
+					this.beginHeartFade();
 					this.beginCardFade();
+				} else {
+					this._introInDone = true;
+					this.introTimer = 0;
 				}
 			}
 			return;
+		}
+		if (!this._introInDone || this._introOutArmed) return;
+		const playing = !!(this.clips?.el && !this.clips.el.paused && this.clips.el.currentTime > 0);
+		if (playing) this._introHeard = true;
+		this.introTimer += dt;
+		if ((this._introHeard && this.introTimer > 0.4) || this.introTimer > 1.5) {
+			this._introOutArmed = true;
+			this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.5 };
 		}
 	}
 
@@ -979,8 +1032,11 @@ export class Lesson {
 			const hop = this.nextWaypointAfter(0);
 			if (hop) this.playClip(`waypoint:${hop.id}`);
 		}
-		if (this._awaitIntro) this.setCardFade(0);
-		else this.beginCardFade();
+		if (this._awaitIntro) {
+			this.setCardFade(0);
+			this.model.setReveal(0);
+			if (this.goal) this.goal.visible = false;
+		} else this.beginCardFade();
 		this.fire('step', st.id);
 		return st;
 	}

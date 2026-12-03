@@ -502,6 +502,25 @@ export class AnatomyModel {
 		}
 	}
 
+	/** 0 = all parts hidden, 1 = solid. Intro splash uses this; never tint albedo. */
+	setReveal(k) {
+		const t = Math.max(0, Math.min(1, k));
+		this.reveal = t;
+		this.group.visible = t > 0.02;
+		for (const p of this.parts.values()) {
+			if (t >= 0.98) {
+				p.mat.transparent = false;
+				p.mat.opacity = 1;
+				p.mat.depthWrite = true;
+			} else {
+				p.mat.transparent = true;
+				p.mat.opacity = t;
+				p.mat.depthWrite = t > 0.55;
+			}
+			p.mat.needsUpdate = true;
+		}
+	}
+
 	/** Step 4: every part is solid. Ghosting leftover from isolate/reveal would stay see-through. */
 	forceOpaque() {
 		this.clearLook();
