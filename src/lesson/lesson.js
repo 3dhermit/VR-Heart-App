@@ -381,7 +381,7 @@ export class Lesson {
 		this.pano = new Video360({
 			parent: this.player,
 			videos: this.data.videos || {},
-			id: 'py1-360',
+			id: 'vr-car-360',
 		});
 		this.pano.onEnded = () => this.closePano();
 	}

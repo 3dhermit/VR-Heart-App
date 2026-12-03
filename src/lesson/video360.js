@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 
 export class Video360 {
-	constructor({ parent, videos = {}, id = 'py1-360' }) {
+	constructor({ parent, videos = {}, id = 'vr-car-360' }) {
 		this.videos = videos;
 		this.id = id;
 		this.isOpen = false;
