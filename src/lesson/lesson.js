@@ -28,6 +28,12 @@ import { VideoScreen } from './video.js';
 const OK = 0x8fe3a0;
 const BAD = 0xff9a8a;
 const MUTED = 0xb9c7d4;
+const QUIZ_HIGHLIGHT = [
+	['UBERON:0002135'],
+	['UBERON:0002134', 'UBERON:0002146', 'UBERON:0002135', 'UBERON:0002137'],
+	['UBERON:0002078'],
+	['UBERON:0002084'],
+];
 
 function makeCanvasCaption(width, height) {
 	const canvas = document.createElement('canvas');
@@ -214,6 +220,11 @@ export class Lesson {
 		const fb = this.scriptText(`${st.id}.feedback.${this.level}`, `${st.id}.feedback`);
 		this.say(fb || this.misconceptionFor(st.id));
 		if (fb) this.playClip(`feedback:${st.id}`);
+		if (this.goal) {
+			this.goal.text = st.title || '';
+			this.goal.visible = !!st.title;
+			this.goal.sync(() => liftText(this.goal, 22));
+		}
 	}
 
 	partName(id) {
@@ -285,7 +296,17 @@ export class Lesson {
 		this.promptSpeaker.visible = false;
 		this.prompt.group.add(this.promptSpeaker);
 		this.promptClip = [];
-		this.goal = null;
+		this.goal = makeText({
+			fontSize: promptText * 0.92,
+			maxWidth: panelW,
+			anchorX: 'center',
+			anchorY: 'bottom',
+			align: 'center',
+			color: UI.gold,
+			lineHeight: 1.2,
+		});
+		this.goal.position.z = 0.012;
+		liftText(this.goal, 22);
 		// Continue slab is gone: Next on the diamond is the only advance. Keep the mesh so
 		// pick/fade paths stay safe, but never show it.
 		const hudW = 0.088;
@@ -304,8 +325,8 @@ export class Lesson {
 		liftText(this.continueBtn.userData.caption, 32);
 		this.continueBtn.visible = false;
 		this.hudBtns = new THREE.Group();
-		// Player-space, low and close so it sits on the desk, not in the heart.
-		this._hudHome = { x: 0, y: 0.86, z: -0.34 };
+		// Player-space, just above the heart — Awake diamond sits over the organ.
+		this._hudHome = { x: 0, y: 1.52, z: -0.5 };
 		this.hudBtns.position.set(this._hudHome.x, this._hudHome.y, this._hudHome.z);
 		const hudY = 0;
 		const d = 0.038;
@@ -361,13 +382,13 @@ export class Lesson {
 		this.buildIntro();
 		this.stage.add(this.hudBtns);
 		this.hudBtns.lookAt(0, eyeY, 0);
-		this.root.add(this.prompt.group, this.feedback.group);
+		this.root.add(this.prompt.group, this.feedback.group, this.goal);
 
 		this.quiz = null;
 		this._quizDone = false;
 		this.buildQuizHud();
 
-		this.uiParts = [this.prompt.group, this.feedback.group];
+		this.uiParts = [this.prompt.group, this.feedback.group, this.goal];
 		// Face the seated player origin once. Do NOT copy head yaw each frame — that made
 		// the cards swing left/right with every look.
 		for (const head of this.uiParts) head.lookAt(0, eyeY, 0);
@@ -401,7 +422,7 @@ export class Lesson {
 		const dist = 0.8;
 		const px = (pxSize) => dist * Math.tan(((pxSize / 18.5) * Math.PI) / 180);
 		this.quizDist = dist;
-		this.quizCardW = 0.4;
+		this.quizCardW = 0.46;
 		this.quizHud = new THREE.Group();
 		this.quizHud.visible = false;
 		this.stage.add(this.quizHud);
@@ -450,11 +471,10 @@ export class Lesson {
 		this.quizClip = [];
 
 		this.quizBtns = [];
-		// One full-width row per answer so long choices (quiz 2) wrap on the plate
-		// instead of overflowing into the neighbour and vanishing behind it.
-		this.quizBtnW = cardW - 0.04;
-		this.quizBtnH = 0.078;
-		this.quizBtnGap = 0.014;
+		// 2×2 Awake-style grid to the right of the heart. Canvas captions wrap on the plate.
+		this.quizBtnW = (cardW - 0.028) / 2;
+		this.quizBtnH = 0.072;
+		this.quizBtnGap = 0.012;
 		const bw = this.quizBtnW;
 		const bh = this.quizBtnH;
 		for (let i = 0; i < 4; i++) {
@@ -655,7 +675,7 @@ export class Lesson {
 
 	buildIntro() {
 		this.intro = new THREE.Group();
-		this.intro.position.set(0, 1.4, -0.48);
+		this.intro.position.set(0, 1.56, -0.5);
 		this.intro.visible = false;
 		this.stage.add(this.intro);
 		this.introText = makeText({
@@ -781,7 +801,7 @@ export class Lesson {
 		const hc = heart.getCenter(new THREE.Vector3());
 		const tmp = new THREE.Vector3();
 		const dir = new THREE.Vector3();
-		const cards = [this.prompt?.group, this.feedback?.group];
+		const cards = [this.prompt?.group, this.feedback?.group, this.goal];
 		if (this.intro?.visible) cards.push(this.intro);
 		if (this.quizHud?.visible) cards.push(this.quizHud);
 		for (const g of cards) {
@@ -1237,18 +1257,19 @@ export class Lesson {
 		if (toward.lengthSq() < 1e-8) toward.set(0, 0, 1);
 		toward.normalize();
 		const pos = c.clone();
-		pos.y = box.max.y + 0.1 + stack;
+		pos.y = Math.min(box.max.y + 0.12 + stack, eye.y + 0.4);
 		pos.addScaledVector(toward, 0.04);
 		this.stage.worldToLocal(pos);
 		const x = pos.x;
 		const z = pos.z;
 		let y = pos.y;
 		this.prompt.group.position.set(x, y, z);
+		if (this.goal) this.goal.position.set(x, y + 0.028, z);
 		y -= ph + gap;
 		this.feedback.group.position.set(x, y, z);
 	}
 
-	/** Home on the desk; if a heart part overlaps, slide down and toward the student. */
+	/** Home above the heart; if a part overlaps, slide down and toward the student. */
 	parkHud() {
 		if (!this.hudBtns || !this._hudHome) return;
 		const home = this._hudHome;
@@ -1262,10 +1283,10 @@ export class Lesson {
 		for (let n = 0; n < 14; n++) {
 			const box = new THREE.Box3().setFromObject(this.hudBtns);
 			if (!box.intersectsBox(heart)) break;
-			pos.y -= 0.028;
-			pos.z += 0.018;
-			if (pos.y < 0.7) pos.y = 0.7;
-			if (pos.z > -0.2) pos.z = -0.2;
+			pos.y += 0.03;
+			pos.z += 0.016;
+			if (pos.y > 1.72) pos.y = 1.72;
+			if (pos.z > -0.28) pos.z = -0.28;
 		}
 	}
 
@@ -1330,16 +1351,24 @@ export class Lesson {
 		this.updateQuizDots(n);
 		this.stopLessonAudio();
 		this.bindQuizClip(n);
-		this.placeQuizNearRA();
+		const ids = QUIZ_HIGHLIGHT[n];
+		if (ids?.length) this.model.isolate(ids);
+		this.placeQuizBesideHeart();
 		return true;
 	}
 
-	/** Choice plates in camera-local space, under the question, never in world space. */
+	/** 2×2 choice grid under the question. */
 	placeQuizBtns() {
-		const bh = this.quizBtnH || 0.062;
-		const gap = this.quizBtnGap || 0.016;
+		const bw = this.quizBtnW || 0.21;
+		const bh = this.quizBtnH || 0.072;
+		const gap = this.quizBtnGap || 0.012;
 		this.quizBtns.forEach((b, i) => {
-			b.position.set(0, -0.02 - i * (bh + gap), 0.04);
+			const col = i % 2;
+			const row = Math.floor(i / 2);
+			const x = (col === 0 ? -1 : 1) * (bw / 2 + gap / 2);
+			const y = -0.03 - row * (bh + gap);
+			b.position.set(x, y, 0.04);
+			b.userData.locked = null;
 		});
 	}
 
@@ -1355,6 +1384,7 @@ export class Lesson {
 		if (this.passBtn) this.passBtn.visible = false;
 		this.prompt.group.visible = true;
 		this.feedback.group.visible = true;
+		if (this.goal) this.goal.visible = !!this.goal.text;
 		const a = this.steps[this.i]?.action || {};
 		this.labelGroup.visible = a.labels === 'core' || Array.isArray(a.labels);
 		this.lineGroup.visible = this.labelGroup.visible;
@@ -1372,16 +1402,19 @@ export class Lesson {
 		}
 	}
 
-	/** Park the quiz to the left of the right atrium (viewer-left of RA). */
-	placeQuizNearRA() {
+	/** Park the quiz to the viewer-right of the heart. */
+	placeQuizBesideHeart() {
 		if (!this.quizHud?.visible) return;
-		const ra = this.model.center('UBERON:0002078');
-		const rad = this.model.radius('UBERON:0002078') || 0.05;
+		const box = new THREE.Box3().setFromObject(this.model.group);
+		const c = box.getCenter(new THREE.Vector3());
+		const size = box.getSize(new THREE.Vector3());
+		const span = Math.max(size.x, size.z) * 0.5;
 		const camQ = this.camera.getWorldQuaternion(new THREE.Quaternion());
 		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ);
-		const cardW = this.quizCardW || 0.4;
-		const gap = 0.03;
-		const pos = ra.clone().addScaledVector(right, -(rad + gap + cardW / 2));
+		const cardW = this.quizCardW || 0.46;
+		const gap = 0.06;
+		const pos = c.clone().addScaledVector(right, span + gap + cardW / 2);
+		pos.y = c.y + 0.04;
 		this.stage.worldToLocal(pos);
 		this.quizHud.position.copy(pos);
 		const parentQ = this.stage.getWorldQuaternion(new THREE.Quaternion());
@@ -1391,7 +1424,9 @@ export class Lesson {
 	answerQuiz(i) {
 		if (!this.quiz) return false;
 		const { item, n } = this.quiz;
-		if (i === item.answer) {
+		const ok = i === item.answer;
+		this.paintQuizResult(i, ok);
+		if (ok) {
 			this.say(`Quiz ${n + 1} — correct. ${item.why}`, OK);
 			this.playClip(`quiz-why:${n}`);
 			this._quizDone = true;
@@ -1405,6 +1440,19 @@ export class Lesson {
 		this.say(`Quiz ${n + 1} — not that one. ${item.why}`, BAD);
 		this.playClip(`quiz-why:${n}`);
 		return false;
+	}
+
+	paintQuizResult(picked, ok) {
+		const mark = (idx, good) => {
+			const b = this.quizBtns[idx];
+			if (!b) return;
+			b.userData.locked = good ? 'ok' : 'bad';
+			if (b.userData.plate) b.userData.plate.material.color.setHex(good ? OK : BAD);
+			if (b.userData.rim) b.userData.rim.material.color.setHex(good ? OK : BAD);
+			b.scale.setScalar(1);
+		};
+		mark(picked, ok);
+		if (!ok && this.quiz) mark(this.quiz.item.answer, true);
 	}
 
 	beginLeave(done) {
@@ -1802,6 +1850,7 @@ export class Lesson {
 		const idx = m ? +m[1] : -1;
 		for (let i = 0; i < (this.quizBtns || []).length; i++) {
 			const b = this.quizBtns[i];
+			if (b.userData?.locked) continue;
 			const on = i === idx && b.visible;
 			const plate = b.userData?.plate;
 			const rim = b.userData?.rim;
@@ -2109,7 +2158,7 @@ export class Lesson {
 		this.placeInstructionCards();
 		this.parkPlaceRing();
 		this.parkHud();
-		if (this.quiz) this.placeQuizNearRA();
+		if (this.quiz) this.placeQuizBesideHeart();
 		this.clearCardsFromHeart();
 
 		const perHand = {};
