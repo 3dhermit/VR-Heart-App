@@ -198,12 +198,24 @@ export class ClipBank {
 		}
 		const el = this.el;
 		const token = (this._tok = (this._tok || 0) + 1);
+		let started = false;
 		const go = () => {
-			if (token !== this._tok) return;
+			if (token !== this._tok || started) return;
+			started = true;
 			el.oncanplay = null;
-			el.play().catch(() => {
-				if (token === this._tok) this.next();
-			});
+			el.oncanplaythrough = null;
+			try {
+				el.currentTime = 0;
+			} catch {
+				/* ignore */
+			}
+			// Quest Browser drops the first ~150–250 ms of a freshly started element.
+			setTimeout(() => {
+				if (token !== this._tok) return;
+				el.play().catch(() => {
+					if (token === this._tok) this.next();
+				});
+			}, 180);
 		};
 		el.onended = () => {
 			if (token === this._tok) this.next();
@@ -215,21 +227,17 @@ export class ClipBank {
 			/* relative src compare still works on some browsers */
 		}
 		if (el.src === abs && el.readyState >= 3) {
-			try {
-				el.currentTime = 0;
-			} catch {
-				/* ignore */
-			}
 			go();
 			return;
 		}
 		el.pause();
+		el.oncanplaythrough = go;
 		el.oncanplay = go;
 		el.src = url;
 		el.load();
 		setTimeout(() => {
 			if (token === this._tok && el.paused) go();
-		}, 280);
+		}, 600);
 	}
 
 	next() {

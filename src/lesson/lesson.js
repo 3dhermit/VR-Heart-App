@@ -1668,7 +1668,14 @@ export class Lesson {
 		// Exploring steps: naming on select is the lesson, not a test.
 		this.say(`${this.partName(id)} — ${this.factFor(id)}`, MUTED);
 		const v = (this.data.vocab || []).find((x) => (x.ids || []).includes(id));
-		if (v) this.playClip(`vocab:${v.term}`);
+		const urls = [];
+		const part = this.clipCache.get(`part:${id}`);
+		if (part) urls.push(...part);
+		if (v) {
+			const voc = this.clipCache.get(`vocab:${v.term}`);
+			if (voc) urls.push(...voc);
+		}
+		if (urls.length) this.clips.play(urls);
 		return 'info';
 	}
 
