@@ -396,14 +396,15 @@ export class Lesson {
 		// World-locked lecture clip. Not tied to a step: the Play video plate is always available.
 		this.video = new VideoScreen({
 			camera: this.camera,
-			parent: this.hudBtns,
+			parent: this.stage,
 			videos: this.data.videos || {},
 			runtime: this.data.runtime || {},
 		});
-		this.video.dist = 0.5;
-		this.video.fovDeg = 14;
+		this.video.dist = 0.9;
+		this.video.fovDeg = 28;
+		this.video.side = 0.62;
 		this.video.followHead = false;
-		this.video.dock = { x: 0.14, y: 0, z: 0.01 };
+		this.video.dock = null;
 		this.videoHover = null;
 		this.pano = new Video360({
 			parent: this.player,
@@ -1273,25 +1274,34 @@ export class Lesson {
 		this.feedback.group.position.set(x, y, z);
 	}
 
-	/** Home above the heart; if a part overlaps, slide down and toward the student. */
+	/** Home above the heart. Resolve a stable target from home + overlap, then lerp to it. */
 	parkHud() {
 		if (!this.hudBtns || !this._hudHome) return;
 		const home = this._hudHome;
 		const pos = this.hudBtns.position;
-		pos.x += (home.x - pos.x) * 0.18;
-		pos.y += (home.y - pos.y) * 0.18;
-		pos.z += (home.z - pos.z) * 0.18;
-		if (!this.model?.group) return;
-		const heart = new THREE.Box3().setFromObject(this.model.group);
-		heart.expandByScalar(0.05);
-		for (let n = 0; n < 14; n++) {
-			const box = new THREE.Box3().setFromObject(this.hudBtns);
-			if (!box.intersectsBox(heart)) break;
-			pos.y += 0.03;
-			pos.z += 0.016;
-			if (pos.y > 1.72) pos.y = 1.72;
-			if (pos.z > -0.28) pos.z = -0.28;
+		const sx = pos.x;
+		const sy = pos.y;
+		const sz = pos.z;
+		let tx = home.x;
+		let ty = home.y;
+		let tz = home.z;
+		if (this.model?.group) {
+			pos.set(tx, ty, tz);
+			this.hudBtns.updateWorldMatrix(true);
+			const heart = new THREE.Box3().setFromObject(this.model.group);
+			heart.expandByScalar(0.05);
+			for (let n = 0; n < 14; n++) {
+				const box = new THREE.Box3().setFromObject(this.hudBtns);
+				if (!box.intersectsBox(heart)) break;
+				ty += 0.03;
+				tz += 0.016;
+				if (ty > 1.72) ty = 1.72;
+				if (tz > -0.28) tz = -0.28;
+				pos.set(tx, ty, tz);
+				this.hudBtns.updateWorldMatrix(true);
+			}
 		}
+		pos.set(sx + (tx - sx) * 0.22, sy + (ty - sy) * 0.22, sz + (tz - sz) * 0.22);
 	}
 
 	tweenFactor(to, dur) {
@@ -1904,11 +1914,19 @@ export class Lesson {
 	 */
 	grabStart(hand, controllers, via = 'squeeze') {
 		if (this.grab) return false;
-		if (this.video?.isOpen) return false;
-		const id = this.hover;
-		if (!id) return false;
 		const ct = controllers?.[hand];
 		if (!ct?.gripSpace) return false;
+		if (this.video?.isOpen) {
+			this.aim(ct);
+			if (!this.video.pickHandle(this.ray)) return false;
+			const handWorld = ct.gripSpace.getWorldPosition(new THREE.Vector3());
+			this.video.beginMove(handWorld);
+			this.grab = { kind: 'video', hand, via };
+			this.fire('grab-start', 'video');
+			return true;
+		}
+		const id = this.hover;
+		if (!id) return false;
 		const start = this.model.beginGrab(id);
 		if (!start) return false;
 		const handWorld = ct.gripSpace.getWorldPosition(new THREE.Vector3());
@@ -1931,6 +1949,12 @@ export class Lesson {
 		if (!this.grab) return false;
 		if (hand && this.grab.hand !== hand) return false;
 		if (via && this.grab.via !== via) return false;
+		if (this.grab.kind === 'video') {
+			this.video.endMove();
+			this.grab = null;
+			this.fire('grab-end', 'video');
+			return true;
+		}
 		const id = this.grab.id;
 		this.model.endGrab(id);
 		this.model.highlight(id, false);
@@ -1949,6 +1973,10 @@ export class Lesson {
 			return;
 		}
 		const g = this.grab;
+		if (g.kind === 'video') {
+			this.video.updateMove(ct.gripSpace.getWorldPosition(this.t).clone());
+			return;
+		}
 		const handWorld = ct.gripSpace.getWorldPosition(this.t).clone();
 		const handQuat = ct.gripSpace.getWorldQuaternion(new THREE.Quaternion());
 		const delta = handQuat.clone().multiply(g.handQuat0Inv);
@@ -2052,9 +2080,10 @@ export class Lesson {
 			const play = this.video.pickPlay(this.ray);
 			const pause = this.video.pickPause(this.ray);
 			const scrub = this.video.pickScrub(this.ray);
+			const handle = this.video.pickHandle(this.ray);
 			const panel = this.video.pickPanel(this.ray);
-			const ui = close ? 'close' : play ? 'play' : pause ? 'pause' : scrub ? 'scrub' : panel ? 'panel' : null;
-			const dist = close?.distance ?? play?.distance ?? pause?.distance ?? scrub?.distance ?? panel?.distance ?? null;
+			const ui = close ? 'close' : play ? 'play' : pause ? 'pause' : scrub ? 'scrub' : handle ? 'handle' : panel ? 'panel' : null;
+			const dist = close?.distance ?? play?.distance ?? pause?.distance ?? scrub?.distance ?? handle?.distance ?? panel?.distance ?? null;
 			return { dist, ui, partId: null };
 		}
 		const ui = this.uiFromRay();
@@ -2221,6 +2250,7 @@ export class Lesson {
 			this.setVideoBtn(this.video.closeBtn, this.videoHover === 'close');
 			this.setVideoBtn(this.video.playCtl, this.videoHover === 'play');
 			this.setVideoBtn(this.video.pauseCtl, this.videoHover === 'pause');
+			if (!this.video.moving) this.video.handle.material.color.setHex(this.videoHover === 'handle' ? 0xffe08a : 0xe0a03a);
 			if (this.video.scrubbing && this.aim(ct)) {
 				const u = this.video.scrubUFromRay(this.ray);
 				if (u != null) this.video.scrubTo(u);

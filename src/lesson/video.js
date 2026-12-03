@@ -101,6 +101,19 @@ export class VideoScreen {
 		this.timeText = makeText({ fontSize: 0.026, maxWidth: 0.5, anchorX: 'left', anchorY: 'middle', color: 0xcfe3f5 });
 		this.group.add(this.barBack, this.bar, this.knob, this.track, this.timeText);
 
+		this.handle = new THREE.Mesh(
+			new THREE.BoxGeometry(0.24, 0.028, 0.028),
+			new THREE.MeshBasicMaterial({ color: 0xffcc55, depthTest: false }),
+		);
+		this.handle.renderOrder = 90;
+		this.handleHit = new THREE.Mesh(
+			new THREE.PlaneGeometry(0.36, 0.1),
+			new THREE.MeshBasicMaterial({ visible: false }),
+		);
+		this.group.add(this.handle, this.handleHit);
+		this.moving = false;
+		this.moveOffset = new THREE.Vector3();
+
 		this.scrubbing = false;
 		this.wasPlaying = false;
 		this._plane = new THREE.Plane();
@@ -242,6 +255,7 @@ export class VideoScreen {
 			this.el.pause();
 		}
 		this.cancelScrub();
+		this.endMove();
 		this.id = null;
 		this.el = null;
 		this.group.visible = false;
@@ -274,6 +288,8 @@ export class VideoScreen {
 		this.track.position.set(0, barY, 0.003);
 		this.track.scale.set(w, 0.055, 1);
 		this.timeText.position.set(-w / 2, barY - 0.038, 0.001);
+		this.handle.position.set(0, h / 2 + 0.08, 0.02);
+		this.handleHit.position.set(0, h / 2 + 0.08, 0.03);
 		this.screenW = w;
 		this.screenH = h;
 	}
@@ -292,19 +308,26 @@ export class VideoScreen {
 			return;
 		}
 		const cam = this.camera;
-		const camPos = this._v.copy(cam.position);
-		const fwd = this._fwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
-		const flat = Math.hypot(fwd.x, fwd.z);
-		const hx = flat > 1e-4 ? fwd.x / flat : 0;
-		const hz = flat > 1e-4 ? fwd.z / flat : -1;
-		const lim = THREE.MathUtils.degToRad(this.maxPitchDeg);
-		const elev = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(fwd.y, -1, 1)), -lim, lim);
-		const dir = this._target.set(hx * Math.cos(elev), Math.sin(elev), hz * Math.cos(elev));
-		this.group.position.copy(camPos).addScaledVector(dir, this.dist);
-		// Matrix4.lookAt(eye, target): z axis = eye - target, so the panel's +Z (its face)
-		// points back at the student.
-		this._m.lookAt(camPos, this.group.position, THREE.Object3D.DEFAULT_UP);
+		const camWorld = cam.getWorldPosition(this._v);
+		const fwd = this._fwd.set(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(this._q));
+		const flat = Math.hypot(fwd.x, fwd.z) || 1;
+		const hx = fwd.x / flat;
+		const hz = fwd.z / flat;
+		const side = this.side ?? 0.62;
+		const world = this._target.set(
+			camWorld.x + hx * this.dist - hz * side,
+			camWorld.y - 0.08,
+			camWorld.z + hz * this.dist + hx * side,
+		);
+		this._m.lookAt(camWorld, world, THREE.Object3D.DEFAULT_UP);
 		this.group.quaternion.setFromRotationMatrix(this._m);
+		const parent = this.group.parent;
+		if (parent) {
+			parent.getWorldQuaternion(this._q).invert();
+			this.group.quaternion.premultiply(this._q);
+			parent.worldToLocal(world);
+		}
+		this.group.position.copy(world);
 	}
 
 	/** Ease the panel toward the gaze. `force` of 1 snaps it there immediately. */
@@ -422,6 +445,35 @@ export class VideoScreen {
 
 	play() {
 		this.playWithFallback();
+		return true;
+	}
+
+	pickHandle(ray) {
+		if (!this.isOpen) return null;
+		const hit = ray.intersectObject(this.handleHit, false)[0];
+		return hit ? { distance: hit.distance } : null;
+	}
+
+	beginMove(handWorld) {
+		this.moving = true;
+		this.group.getWorldPosition(this.moveOffset).sub(handWorld);
+		this.handle.material.color.setHex(0xffe08a);
+		return true;
+	}
+
+	updateMove(handWorld) {
+		if (!this.moving) return false;
+		const world = handWorld.clone().add(this.moveOffset);
+		const parent = this.group.parent;
+		if (parent) parent.worldToLocal(world);
+		this.group.position.copy(world);
+		return true;
+	}
+
+	endMove() {
+		if (!this.moving) return false;
+		this.moving = false;
+		this.handle.material.color.setHex(0xe0a03a);
 		return true;
 	}
 
