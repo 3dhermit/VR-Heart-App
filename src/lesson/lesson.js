@@ -28,6 +28,10 @@ import { VideoScreen } from './video.js';
 const OK = 0x8fe3a0;
 const BAD = 0xff9a8a;
 const MUTED = 0xb9c7d4;
+const FLOW_BLUE = 0x3a7ec8;
+const FLOW_RED = 0xc23a3a;
+const FLOW_BLUE_IDS = new Set(['UBERON:0002078', 'UBERON:0002134', 'UBERON:0002080', 'UBERON:0002146']);
+const FLOW_RED_IDS = new Set(['UBERON:0002079', 'UBERON:0002135', 'UBERON:0002084', 'UBERON:0002137']);
 const QUIZ_HIGHLIGHT = [
 	['UBERON:0002135'],
 	['UBERON:0002134', 'UBERON:0002146', 'UBERON:0002135', 'UBERON:0002137'],
@@ -851,13 +855,13 @@ export class Lesson {
 		for (const c of this.waypointGroup.children.slice()) this.waypointGroup.remove(c);
 		for (const hop of this.data.flow.order) {
 			if (hop.kind !== 'waypoint') continue;
+			const tint = this.waypointColor(hop);
 			const g = new THREE.Group();
 			const dot = new THREE.Mesh(
 				new THREE.SphereGeometry(0.008, 12, 10),
-				new THREE.MeshBasicMaterial({ color: 0xf0c14b }),
+				new THREE.MeshBasicMaterial({ color: tint }),
 			);
-			// Waypoint labels carry the dot's colour so the pairing reads without a legend.
-			const lab = makeLabel((this.data.runtime || {}).waypointTextHeightMetres ?? 0.017, 0xf0c14b);
+			const lab = makeLabel((this.data.runtime || {}).waypointTextHeightMetres ?? 0.017, tint);
 			lab.userData.text.text = hop.label;
 			lab.userData.text.sync();
 			g.add(dot, lab);
@@ -893,6 +897,17 @@ export class Lesson {
 
 	flowParts() {
 		return this.data.flow.order.filter((h) => h.kind === 'part').map((h) => h.id);
+	}
+
+	flowColor(id) {
+		if (FLOW_RED_IDS.has(id)) return FLOW_RED;
+		if (FLOW_BLUE_IDS.has(id)) return FLOW_BLUE;
+		return FLOW_BLUE;
+	}
+
+	waypointColor(hop) {
+		if (hop.id === 'wp-pulmonary-veins' || hop.id === 'wp-aorta') return FLOW_RED;
+		return FLOW_BLUE;
 	}
 
 	enterStep(i) {
@@ -1695,7 +1710,7 @@ export class Lesson {
 			const want = this.flowParts();
 			const expect = want[this.flow.i];
 			if (id === expect) {
-				this.model.flash(id, 0x2f8f4f);
+				this.model.markPaint(id, this.flowColor(id));
 				ding();
 				this.flow.i += 1;
 				this.flow.misses = 0;

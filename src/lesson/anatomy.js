@@ -32,7 +32,7 @@ export class AnatomyModel {
 		this.mixer = null; // built in _bindClips(); drives every baked explode clip
 		this.clipDuration = 0; // all clips share one length; scrub time is a fraction of this
 		this.groupActions = []; // [{ node, action, members }] for the papillary bundle nodes
-		this.heldGreen = new Set();
+		this.heldPaint = new Map();
 		this.blink = null;
 	}
 
@@ -406,22 +406,27 @@ export class AnatomyModel {
 	}
 
 	highlight(id, on) {
-		if (this.heldGreen.has(id)) return;
+		if (this.heldPaint.has(id)) return;
 		const p = this.parts.get(id);
 		if (!p) return;
 		p.mat.emissive.setHex(on ? 0x1d3f66 : 0x000000);
 	}
 
-	markGreen(id) {
+	/** Keep a circuit or answer colour on this part until clearLook. Emissive only. */
+	markPaint(id, hex) {
 		const p = this.parts.get(id);
 		if (!p) return;
-		this.heldGreen.add(id);
+		this.heldPaint.set(id, hex);
 		if (this.blink?.id === id) this.blink = null;
-		p.mat.emissive.setHex(0x2f8f4f);
+		p.mat.emissive.setHex(hex);
+	}
+
+	markGreen(id) {
+		this.markPaint(id, 0x2f8f4f);
 	}
 
 	blinkRed(id) {
-		if (this.heldGreen.has(id)) return;
+		if (this.heldPaint.has(id)) return;
 		const p = this.parts.get(id);
 		if (!p) return;
 		this.blink = { id, t: 0, dur: 0.9, period: 0.12 };
@@ -433,25 +438,25 @@ export class AnatomyModel {
 			this.blink.t += dt;
 			const p = this.parts.get(this.blink.id);
 			const on = Math.floor(this.blink.t / this.blink.period) % 2 === 0;
-			if (p && !this.heldGreen.has(this.blink.id)) p.mat.emissive.setHex(on ? 0xa33a2a : 0x000000);
+			if (p && !this.heldPaint.has(this.blink.id)) p.mat.emissive.setHex(on ? 0xa33a2a : 0x000000);
 			if (this.blink.t >= this.blink.dur) {
-				if (p && !this.heldGreen.has(this.blink.id)) p.mat.emissive.setHex(0x000000);
+				if (p && !this.heldPaint.has(this.blink.id)) p.mat.emissive.setHex(0x000000);
 				this.blink = null;
 			}
 		}
-		for (const id of this.heldGreen) {
+		for (const [id, hex] of this.heldPaint) {
 			const p = this.parts.get(id);
-			if (p) p.mat.emissive.setHex(0x2f8f4f);
+			if (p) p.mat.emissive.setHex(hex);
 		}
 	}
 
 	clearMarks() {
 		this.blink = null;
-		for (const id of this.heldGreen) {
+		for (const id of this.heldPaint.keys()) {
 			const p = this.parts.get(id);
 			if (p) p.mat.emissive.setHex(0x000000);
 		}
-		this.heldGreen.clear();
+		this.heldPaint.clear();
 	}
 
 	/** Green/red answer feedback without changing the anatomical colour. */
