@@ -1819,6 +1819,13 @@ export class Lesson {
 		].filter(Boolean);
 	}
 
+	setLessonChrome(on) {
+		for (const b of [this.homeBtn, this.backBtn, this.nextBtn, this.restartBtn, this.playBtn]) {
+			if (b) b.visible = !!on;
+		}
+		if (this.stepDots) this.stepDots.visible = !!on;
+	}
+
 	hideForVideo() {
 		this._maskBackup = this.videoMaskTargets().map((o) => [o, o.visible]);
 		for (const o of this.videoMaskTargets()) o.visible = false;
@@ -1835,6 +1842,8 @@ export class Lesson {
 		const clip = id || this.defaultVideoId();
 		if (!this.video.open(clip, at)) return false;
 		this.hideForVideo();
+		this.setLessonChrome(false);
+		if (this.play360Btn) this.play360Btn.visible = false;
 		this.fire('video-open', clip);
 		this.playClip('video-title');
 		return true;
@@ -1843,6 +1852,8 @@ export class Lesson {
 	closeVideo() {
 		if (!this.video.close()) return false;
 		this.restoreAfterVideo();
+		this.setLessonChrome(true);
+		if (this.play360Btn) this.play360Btn.visible = true;
 		this.videoHover = null;
 		this.fire('video-close');
 		return true;
@@ -1856,6 +1867,8 @@ export class Lesson {
 		this._introFade = null;
 		if (this.intro) this.intro.visible = false;
 		this.hideForVideo();
+		this.setLessonChrome(false);
+		if (this.play360Btn) this.play360Btn.visible = false;
 		this._modelWas = this.model.group.visible;
 		this.model.group.visible = false;
 		this._skyWas = this.sky ? this.sky.visible : false;
@@ -1867,6 +1880,8 @@ export class Lesson {
 	closePano() {
 		if (!this.pano.close()) return false;
 		this.restoreAfterVideo();
+		this.setLessonChrome(true);
+		if (this.play360Btn) this.play360Btn.visible = true;
 		if (this.model?.group) this.model.group.visible = this._modelWas !== false;
 		if (this.sky) this.sky.visible = this.passthrough ? false : this._skyWas !== false;
 		this.fire('pano-close');
@@ -2086,6 +2101,10 @@ export class Lesson {
 			const dist = close?.distance ?? play?.distance ?? pause?.distance ?? scrub?.distance ?? handle?.distance ?? panel?.distance ?? null;
 			return { dist, ui, partId: null };
 		}
+		if (this.pano?.isOpen) {
+			const close = this.pano.pickClose(this.ray);
+			if (close) return { dist: close.distance, ui: 'pano-close', partId: null };
+		}
 		const ui = this.uiFromRay();
 		if (ui === 'intro-audio') {
 			const hit = this.ray.intersectObject(this.introSpeaker.userData.hit, false)[0];
@@ -2219,8 +2238,15 @@ export class Lesson {
 		this.model.tickMarks(dt);
 
 		if (this.video?.isOpen) this.video.update(dt);
-		this.tickIntro(dt);
-		this.tickCardFade(dt);
+		if (this.video?.isOpen || this.pano?.isOpen) {
+			if (this.prompt) this.prompt.group.visible = false;
+			if (this.feedback) this.feedback.group.visible = false;
+			if (this.goal) this.goal.visible = false;
+			if (this.intro) this.intro.visible = false;
+		} else {
+			this.tickIntro(dt);
+			this.tickCardFade(dt);
+		}
 		this.tickContinueFade(dt);
 		this.placeContinueOnHeart();
 		this.placeInstructionCards();
@@ -2255,6 +2281,9 @@ export class Lesson {
 				const u = this.video.scrubUFromRay(this.ray);
 				if (u != null) this.video.scrubTo(u);
 			}
+		} else if (this.pano?.isOpen) {
+			this.hoverPart(null);
+			this.setVideoBtn(this.pano.closeBtn, hit.ui === 'pano-close');
 		} else if (hit.ui) {
 			this.hoverPart(null);
 		} else {

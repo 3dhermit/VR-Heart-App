@@ -169,6 +169,10 @@ function onFrame(delta, _time, globals) {
 			lesson.videoHover = lesson.probe().ui;
 			if (lesson.pressVideo()) continue;
 		}
+		if (lesson.pano?.isOpen) {
+			lesson.aim(ct);
+			if (lesson.probe().ui === 'pano-close') { lesson.closePano(); continue; }
+		}
 		if (lesson.done) lesson.reset();
 		else if (ui === 'continue' || ui === 'next') { lesson.playClip('hud:continue'); lesson.next(); }
 		else if (ui === 'back') lesson.prev();

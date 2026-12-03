@@ -64,9 +64,9 @@ export class VideoScreen {
 		);
 		this.group.add(this.backdrop, this.screen);
 
-		this.playCtl = makeButton({ label: 'Play', width: 0.22, height: 0.07 });
-		this.pauseCtl = makeButton({ label: 'Pause', width: 0.22, height: 0.07 });
-		this.closeBtn = makeButton({ label: 'Close', width: 0.22, height: 0.07 });
+		this.playCtl = makeButton({ label: 'Play', width: 0.1, height: 0.036, fontSize: 0.013 });
+		this.pauseCtl = makeButton({ label: 'Pause', width: 0.1, height: 0.036, fontSize: 0.013 });
+		this.closeBtn = makeButton({ label: 'Close', width: 0.1, height: 0.036, fontSize: 0.013 });
 		this.group.add(this.playCtl, this.pauseCtl, this.closeBtn);
 		// Set when the browser refused unmuted playback and we fell back to muted: the student
 		// is told sound is off and one more press turns it on (that press is a fresh gesture).
@@ -273,9 +273,9 @@ export class VideoScreen {
 		const w = h * aspect;
 		this.screen.scale.set(w, h, 1);
 		this.backdrop.scale.set(w * 1.08, h * 1.22, 1);
-		const bw = 0.22;
-		const gap = 0.04;
-		const y = -h / 2 - 0.1;
+		const bw = 0.1;
+		const gap = 0.014;
+		const y = -h / 2 - 0.055;
 		this.playCtl.position.set(-(bw + gap), y, 0.001);
 		this.pauseCtl.position.set(0, y, 0.001);
 		this.closeBtn.position.set(bw + gap, y, 0.001);

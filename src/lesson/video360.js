@@ -5,6 +5,7 @@
  * stereo: 'mono' | 'tb' | 'sbs' — per-eye UV split when the file is packed 3D.
  */
 import * as THREE from 'three';
+import { btnHit, makeButton } from './text.js';
 
 export class Video360 {
 	constructor({ parent, videos = {}, id = 'vr-car-360' }) {
@@ -19,6 +20,15 @@ export class Video360 {
 		this.group.name = 'video360';
 		parent.add(this.group);
 		this.group.position.set(0, 1.45, 0);
+		this.closeBtn = makeButton({ label: 'Close', width: 0.1, height: 0.036, fontSize: 0.013 });
+		this.closeBtn.position.set(0, -0.24, -0.72);
+		this.group.add(this.closeBtn);
+	}
+
+	pickClose(ray) {
+		if (!this.isOpen) return null;
+		const hit = ray.intersectObject(btnHit(this.closeBtn), false)[0];
+		return hit ? { distance: hit.distance } : null;
 	}
 
 	clip() {
