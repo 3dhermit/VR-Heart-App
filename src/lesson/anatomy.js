@@ -394,6 +394,9 @@ export class AnatomyModel {
 		const p = this.parts.get(id);
 		if (!p) return false;
 		p.outAmount = 0;
+		p.moved = null;
+		p.turned = false;
+		if (p.homeQuat) p.mesh.quaternion.copy(p.homeQuat);
 		this.apply();
 		return true;
 	}
@@ -591,9 +594,9 @@ export class AnatomyModel {
 		this.apply();
 		this.group.updateMatrixWorld(true);
 		const mat = new THREE.MeshBasicMaterial({
-			color: 0xe8c47a,
+			color: 0x3ec8f0,
 			transparent: true,
-			opacity: 0.2,
+			opacity: 0.38,
 			depthWrite: false,
 			side: THREE.DoubleSide,
 		});
@@ -617,11 +620,69 @@ export class AnatomyModel {
 	}
 
 	hideAssembleGhost() {
+		this.stopOrbit();
 		if (!this.ghostGroup) return;
 		const mat = this.ghostGroup.children[0]?.material;
 		this.group.remove(this.ghostGroup);
 		if (mat) mat.dispose();
 		this.ghostGroup = null;
+	}
+
+	/**
+	 * Park unseated core parts on a slow ring around the rest-pose ghost.
+	 * Detail parts stay hidden so they do not sit on the silhouette.
+	 */
+	beginOrbit(ids) {
+		this._orbitIds = (ids || []).filter((id) => this.parts.has(id));
+		this._orbitT = 0;
+		this.factor = 0;
+		const core = new Set(this._orbitIds);
+		for (const [id, p] of this.parts) {
+			if (core.has(id)) {
+				p.outAmount = 1;
+				p.mesh.visible = true;
+			} else {
+				p.outAmount = 0;
+				p.moved = null;
+				p.mesh.visible = false;
+			}
+		}
+		this.apply();
+		this.tickOrbit(0);
+	}
+
+	stopOrbit() {
+		this._orbitIds = null;
+		for (const p of this.parts.values()) p.mesh.visible = true;
+	}
+
+	tickOrbit(dt) {
+		if (!this._orbitIds || !this.ghostGroup) return;
+		this._orbitT += dt;
+		const flying = this._orbitIds.filter((id) => {
+			const p = this.parts.get(id);
+			return p && p.outAmount !== 0 && !p.held;
+		});
+		if (!flying.length) return;
+		const box = new THREE.Box3().setFromObject(this.ghostGroup);
+		const c = box.getCenter(new THREE.Vector3());
+		const size = box.getSize(new THREE.Vector3());
+		const R = Math.max(size.x, size.z) * 0.5 + 0.2;
+		const n = flying.length;
+		const tmp = new THREE.Vector3();
+		flying.forEach((id, i) => {
+			const p = this.parts.get(id);
+			const ang = this._orbitT * 0.45 + (i / n) * Math.PI * 2;
+			const world = new THREE.Vector3(
+				c.x + Math.cos(ang) * R,
+				c.y + 0.03 * Math.sin(ang * 2 + i),
+				c.z + Math.sin(ang) * R,
+			);
+			const parent = p.mesh.parent;
+			const local = parent.worldToLocal(world);
+			p.moved = local.clone().sub(this.basePos(p, tmp));
+			p.mesh.position.copy(local);
+		});
 	}
 
 	/** True if the live part is close enough to its rest seat to snap in. */

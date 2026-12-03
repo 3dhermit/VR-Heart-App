@@ -943,13 +943,17 @@ export class Lesson {
 		}
 
 		const target = Array.isArray(a.explode) ? a.explode[1] : a.explode ?? 0;
-		if (a.reassemble) this.model.scatter();
-		this.tweenFactor(target, a.explode === 0 ? 0.6 : 5.0);
+		if (a.reassemble) {
+			this.model.setFactor(0);
+			this.model.beginOrbit(this.coreIds());
+		} else {
+			this.tweenFactor(target, a.explode === 0 ? 0.6 : 5.0);
+		}
 
 		this.applyCardText(st);
 		this.setContinueEnabled(!a.flow && !a.reassemble);
 		if (a.reassemble && this.find.phase === 'place') {
-			this.say('Squeeze a part. Seat it on the faint heart.', MUTED);
+			this.say('Squeeze a part. Seat it on the blue heart.', MUTED);
 		}
 		this.updateStepDots();
 		this.relayout();
@@ -2148,6 +2152,7 @@ export class Lesson {
 		} else {
 			this.model.tickSnaps(dt);
 		}
+		if (this.find?.phase === 'place') this.model.tickOrbit(dt);
 		this.model.tickMarks(dt);
 
 		if (this.video?.isOpen) this.video.update(dt);
