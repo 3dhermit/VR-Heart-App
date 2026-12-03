@@ -50,7 +50,7 @@ function makeCanvasCaption(width, height) {
 		}),
 	);
 	mesh.renderOrder = 80;
-	mesh.position.z = 0.06;
+	mesh.position.z = 0.012;
 	mesh.userData.canvas = canvas;
 	mesh.userData.tex = tex;
 	return mesh;
@@ -1406,7 +1406,7 @@ export class Lesson {
 		}
 	}
 
-	/** Park the quiz to the viewer-right of the heart. */
+	/** Park the quiz to the viewer-right of the heart, then keep it off the headset. */
 	placeQuizBesideHeart() {
 		if (!this.quizHud?.visible) return;
 		const box = new THREE.Box3().setFromObject(this.model.group);
@@ -1423,6 +1423,40 @@ export class Lesson {
 		this.quizHud.position.copy(pos);
 		const parentQ = this.stage.getWorldQuaternion(new THREE.Quaternion());
 		this.quizHud.quaternion.copy(parentQ.invert()).multiply(camQ);
+		this.keepQuizOffHead();
+	}
+
+	/**
+	 * Body copy must stay ≥ 0.72 m from the eyes. Billboard + heart-clear can swing a
+	 * 2×2 into the headset; push the nearest AABB point out along XZ until it clears.
+	 */
+	keepQuizOffHead() {
+		if (!this.quizHud?.visible) return;
+		const MIN = 0.72;
+		const eye = this.camera.getWorldPosition(new THREE.Vector3());
+		const closest = new THREE.Vector3();
+		const dir = new THREE.Vector3();
+		for (let n = 0; n < 12; n++) {
+			this.quizHud.updateWorldMatrix(true, true);
+			const qbox = new THREE.Box3().setFromObject(this.quizHud);
+			qbox.clampPoint(eye, closest);
+			const d = closest.distanceTo(eye);
+			if (d >= MIN) break;
+			qbox.getCenter(dir);
+			dir.sub(eye);
+			dir.y = 0;
+			if (dir.lengthSq() < 1e-8) {
+				this.camera.getWorldDirection(dir);
+				dir.y = 0;
+				dir.negate();
+			}
+			if (dir.lengthSq() < 1e-8) dir.set(1, 0, 0);
+			dir.normalize();
+			const world = this.quizHud.getWorldPosition(new THREE.Vector3());
+			world.addScaledVector(dir, MIN - d + 0.02);
+			this.stage.worldToLocal(world);
+			this.quizHud.position.copy(world);
+		}
 	}
 
 	answerQuiz(i) {
@@ -2165,6 +2199,7 @@ export class Lesson {
 		this.parkHud();
 		if (this.quiz) this.placeQuizBesideHeart();
 		this.clearCardsFromHeart();
+		if (this.quiz) this.keepQuizOffHead();
 
 		const perHand = {};
 		let best = null;
