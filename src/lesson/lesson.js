@@ -416,6 +416,7 @@ export class Lesson {
 			id: 'vr-car-360',
 		});
 		this.pano.onEnded = () => this.closePano();
+		this.buildHeightRing();
 	}
 
 	/**
@@ -1174,6 +1175,50 @@ export class Lesson {
 		c.y = box.min.y - 0.03;
 		this.stage.worldToLocal(c);
 		this.placeRing.position.copy(c);
+	}
+
+	/** Gold torus under the heart. Squeeze-drag it up/down to set organ height after sitting. */
+	buildHeightRing() {
+		const g = new THREE.Group();
+		g.name = 'heightRing';
+		const ring = new THREE.Mesh(
+			new THREE.TorusGeometry(0.18, 0.012, 8, 40),
+			new THREE.MeshBasicMaterial({ color: 0xe0a03a, transparent: true, opacity: 0.92, depthWrite: false }),
+		);
+		ring.rotation.x = Math.PI / 2;
+		const hit = new THREE.Mesh(
+			new THREE.TorusGeometry(0.18, 0.03, 8, 28),
+			new THREE.MeshBasicMaterial({ visible: false }),
+		);
+		hit.rotation.x = Math.PI / 2;
+		g.add(ring, hit);
+		g.userData.ring = ring;
+		g.userData.hit = hit;
+		this.heightRing = g;
+		this.stage.add(g);
+	}
+
+	parkHeightRing() {
+		const g = this.heightRing;
+		if (!g || !this.model?.group) return;
+		const hide = this._awaitIntro || this.video?.isOpen || this.pano?.isOpen || this.model.group.visible === false;
+		g.visible = !hide;
+		if (hide) return;
+		const box = new THREE.Box3().setFromObject(this.model.group);
+		if (box.isEmpty()) {
+			g.visible = false;
+			return;
+		}
+		const c = box.getCenter(this.t);
+		c.y = box.min.y - 0.05;
+		this.stage.worldToLocal(c);
+		g.position.copy(c);
+	}
+
+	pickHeightRing(ray) {
+		if (!this.heightRing?.visible) return null;
+		const hit = ray.intersectObject(this.heightRing.userData.hit, false)[0];
+		return hit || null;
 	}
 
 	trySeat(id) {
@@ -2011,6 +2056,14 @@ export class Lesson {
 			this.fire('grab-start', 'video');
 			return true;
 		}
+		this.aim(ct);
+		if (this.pickHeightRing(this.ray)) {
+			const handY = ct.gripSpace.getWorldPosition(new THREE.Vector3()).y;
+			this.grab = { kind: 'height', hand, via, handY0: handY, stageY0: this.stage.position.y };
+			this.heightRing.userData.ring.material.color.setHex(0xffe08a);
+			this.fire('grab-start', 'height');
+			return true;
+		}
 		const id = this.hover;
 		if (!id) return false;
 		const start = this.model.beginGrab(id);
@@ -2041,6 +2094,12 @@ export class Lesson {
 			this.fire('grab-end', 'video');
 			return true;
 		}
+		if (this.grab.kind === 'height') {
+			if (this.heightRing?.userData?.ring) this.heightRing.userData.ring.material.color.setHex(0xe0a03a);
+			this.grab = null;
+			this.fire('grab-end', 'height');
+			return true;
+		}
 		const id = this.grab.id;
 		this.model.endGrab(id);
 		this.model.highlight(id, false);
@@ -2061,6 +2120,16 @@ export class Lesson {
 		const g = this.grab;
 		if (g.kind === 'video') {
 			this.video.updateMove(ct.gripSpace.getWorldPosition(this.t).clone());
+			return;
+		}
+		if (g.kind === 'height') {
+			const handY = ct.gripSpace.getWorldPosition(this.t).y;
+			this.stage.position.y = g.stageY0 + (handY - g.handY0);
+			this.stage.updateWorldMatrix(true, true);
+			const eyeY = this.camera.getWorldPosition(this.t).y;
+			const heartY = this.model.centre().y;
+			if (heartY < eyeY - 0.5) this.stage.position.y += eyeY - 0.5 - heartY;
+			if (heartY > eyeY + 0.06) this.stage.position.y += eyeY + 0.06 - heartY;
 			return;
 		}
 		const handWorld = ct.gripSpace.getWorldPosition(this.t).clone();
@@ -2326,6 +2395,7 @@ export class Lesson {
 		this.placeContinueOnHeart();
 		this.placeInstructionCards();
 		this.parkPlaceRing();
+		this.parkHeightRing();
 		this.parkHud();
 		if (this.quiz) this.placeQuizBesideHeart();
 		this.clearCardsFromHeart();
