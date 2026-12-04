@@ -2078,7 +2078,7 @@ export class Lesson {
 		return this.lastHand;
 	}
 
-	/** Yaw+slide the lesson so the heart sits in front of the current look. Horizon stays level. */
+	/** Yaw+slide the lesson so the heart sits in front of the current look, at eye height. Horizon stays level. */
 	recenterToGaze() {
 		const cam = this.camera;
 		this._recenterEuler = this._recenterEuler || new THREE.Euler();
@@ -2086,6 +2086,10 @@ export class Lesson {
 		this.stage.rotation.set(0, this._recenterEuler.y, 0);
 		this.stage.position.x = cam.position.x;
 		this.stage.position.z = cam.position.z;
+		this.stage.updateWorldMatrix(true, true);
+		const eyeY = cam.getWorldPosition(this.t).y;
+		const heartY = this.model.centre().y;
+		this.stage.position.y += eyeY - heartY - 0.08;
 	}
 
 	askRestart() {
