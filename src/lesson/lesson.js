@@ -1390,34 +1390,33 @@ export class Lesson {
 		this.feedback.group.position.set(x, y, z);
 	}
 
-	/** Home above the heart. Resolve a stable target from home + overlap, then lerp to it. */
+	/** Radial menu rides the height ring under the heart. */
 	parkHud() {
-		if (!this.hudBtns || !this._hudHome) return;
-		const home = this._hudHome;
+		if (!this.hudBtns) return;
 		const pos = this.hudBtns.position;
-		const sx = pos.x;
-		const sy = pos.y;
-		const sz = pos.z;
-		let tx = home.x;
-		let ty = home.y;
-		let tz = home.z;
-		if (this.model?.group) {
-			pos.set(tx, ty, tz);
-			this.hudBtns.updateWorldMatrix(true);
-			const heart = new THREE.Box3().setFromObject(this.model.group);
-			heart.expandByScalar(0.05);
-			for (let n = 0; n < 14; n++) {
-				const box = new THREE.Box3().setFromObject(this.hudBtns);
-				if (!box.intersectsBox(heart)) break;
-				ty += 0.03;
-				tz += 0.016;
-				if (ty > 1.72) ty = 1.72;
-				if (tz > -0.28) tz = -0.28;
-				pos.set(tx, ty, tz);
-				this.hudBtns.updateWorldMatrix(true);
-			}
-		}
-		pos.set(sx + (tx - sx) * 0.22, sy + (ty - sy) * 0.22, sz + (tz - sz) * 0.22);
+		let tx;
+		let ty;
+		let tz;
+		if (this.heightRing?.visible) {
+			const p = this.heightRing.position;
+			tx = p.x;
+			ty = p.y + 0.055;
+			tz = p.z;
+			const ox = -p.x;
+			const oz = -p.z;
+			const len = Math.hypot(ox, oz);
+			if (len > 1e-4) {
+				tx += (ox / len) * 0.02;
+				tz += (oz / len) * 0.02;
+			} else tz += 0.02;
+		} else if (this._hudHome) {
+			tx = this._hudHome.x;
+			ty = this._hudHome.y;
+			tz = this._hudHome.z;
+		} else return;
+		pos.x += (tx - pos.x) * 0.4;
+		pos.y += (ty - pos.y) * 0.4;
+		pos.z += (tz - pos.z) * 0.4;
 	}
 
 	tweenFactor(to, dur) {
