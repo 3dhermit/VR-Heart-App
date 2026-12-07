@@ -4,11 +4,11 @@ A WebXR teaching tool for a classroom of Meta Quest 2 headsets. The student puts
 headset, studies a real reference heart, and learns the circulatory system by
 disassembling it, tracing blood flow, and reassembling it from memory.
 
-This wiki documents **how the project works and why it is built this way**. It is kept in
-the repo on purpose: the docs travel with the commit that changed the behaviour, and a
-reviewer sees doc and code drift in the same diff. The GitHub wiki is a separate git
-repository that drifts silently and is not covered by CI — use it for scratch notes, not
-for the engineering record.
+The current description of the app is [App overview](overview.md). GitHub-wiki pages
+live in [`docs/wiki/`](wiki/Home.md) (`Home`, `Getting-Started`, `Architecture`,
+`Features`, `Lesson`, `Assets`, `Development`, `Deployment`, and `_Sidebar.md`) so they
+can be published to the wiki as-is. The notes below are the longer engineering record
+and stay in this folder so they version with the code.
 
 ## Quick start
 

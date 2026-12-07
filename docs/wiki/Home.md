@@ -1,0 +1,34 @@
+# Heart & Circulation
+
+A WebXR lesson for a classroom headset. The student studies a reference model of a human heart, follows five steps, traces blood through the chambers and valves, and reassembles the heart by pointing at each part.
+
+The page is titled **Heart & Circulation — VR Lesson**. The default URL opens that lesson. There is no sign-in and no saved score.
+
+| | |
+|---|---|
+| Classroom site (`main`) | <https://3dhermit.github.io/webxr/> |
+| Candidate copy (`anatomy-vr`, when that branch exists) | <https://3dhermit.github.io/webxr/next/> |
+| Repository | <https://github.com/3dhermit/webxr> |
+
+These wiki pages describe the `main` tree. The `/next/` site is built from another branch.
+
+## Start here
+
+- [Getting Started](Getting-Started) — install, dev server, headset, build
+- [Features](Features) — what a session does, and what is still unfinished
+- [Lesson](Lesson) — the five steps and the heart content file
+- [Architecture](Architecture) — modules, boot, and the frame loop
+- [Assets](Assets) — the heart model, license, and what ships in `dist/`
+- [Development](Development) — validator, registry generator, debug flag
+- [Deployment](Deployment) — GitHub Pages workflow
+
+The same material is versioned in the repository under `docs/wiki/`. A longer module-by-module write-up is `docs/overview.md` in that repository.
+
+## Where it came from
+
+The WebXR renderer, controller rig, desktop emulator, and target-practice demo are from Meta's WebXR First Steps tutorial:
+
+- <https://developers.meta.com/vr/documentation/web/webxr-first-steps/>
+- <https://github.com/meta-quest/webxr-first-steps>
+
+The heart model is HuBMAP Human Reference Atlas, *Reference organ — heart, male* (v1.3), CC BY 4.0. Physiology text is adapted from OpenStax *Anatomy and Physiology*, chapter 19, CC BY 4.0.

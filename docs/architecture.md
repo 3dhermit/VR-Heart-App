@@ -1,5 +1,7 @@
 # Architecture
 
+> How the current runtime uses this data, including lesson fields that are stored but not shown in the headset, is in [App overview](overview.md).
+
 Three layers, and the whole point is that **the pedagogy is data, not code**. A new body
 region should mean a new JSON file plus a new GLB — not a new code path.
 

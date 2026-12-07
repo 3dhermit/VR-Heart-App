@@ -1,5 +1,6 @@
 {
 	"name": "webxr-first-steps",
+	"description": "Classroom WebXR lesson: explore a reference heart, trace blood flow, and reassemble it in an immersive-vr session.",
 	"private": true,
 	"devDependencies": {
 		"@types/three": "0.165.0",

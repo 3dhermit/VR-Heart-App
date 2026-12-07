@@ -1,7 +1,10 @@
 # Lesson authoring
 
+> The JSON sketch in this page is an older shorthand. The file on disk uses `defaultLevel`, `timeMinutes`, a singular `action` object, a `vocab` array of `{ term, def, ids }`, and `flow.order`. The runtime reads only some of those fields. The current map is [App overview](overview.md) and [Lesson](wiki/Lesson.md).
+
 The lesson is a JSON file a curriculum writer can edit: `src/lessons/heart.json`. The
-runtime reads it; no pedagogical decision lives in JavaScript.
+runtime reads the steps, names, vocab, flow, and layout numbers from it. A few sentences
+(the end of the blood-flow task, the reset line) are still written in `src/lesson/lesson.js`.
 
 ## Shape of the file
 
