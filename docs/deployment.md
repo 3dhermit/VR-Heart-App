@@ -4,8 +4,9 @@
 
 | URL | Source | Use |
 |---|---|---|
-| `https://3dhermit.github.io/webxr/` | `main` | **the classroom lesson** — what a class loads |
-| `https://3dhermit.github.io/webxr/next/` | `anatomy-vr` | candidate for side-by-side testing on a second headset |
+| `https://3dhermit.github.io/VR-Heart-App/` | `main` | **the classroom lesson** — what a class loads |
+| `https://3dhermit.github.io/VR-Heart-App/docs/` | `main` | docs generated from `docs/wiki/` |
+| `https://3dhermit.github.io/VR-Heart-App/next/` | `anatomy-vr` | candidate for side-by-side testing on a second headset |
 
 WebXR requires **HTTPS**, so `file://` and plain http never reach VR mode. GitHub Pages
 supplies that for free.

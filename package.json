@@ -1,6 +1,11 @@
 {
-	"name": "webxr-first-steps",
-	"description": "Classroom WebXR lesson: explore a reference heart, trace blood flow, and reassemble it in an immersive-vr session.",
+	"name": "vr-heart-app",
+	"description": "VR Heart App: a classroom WebXR lesson to explore a reference heart, trace blood flow, and reassemble it.",
+	"homepage": "https://3dhermit.github.io/VR-Heart-App/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/3dhermit/VR-Heart-App.git"
+	},
 	"private": true,
 	"devDependencies": {
 		"@types/three": "0.165.0",
@@ -9,6 +14,7 @@
 		"eslint-config-prettier": "9.1.0",
 		"eslint-webpack-plugin": "4.2.0",
 		"html-webpack-plugin": "5.6.0",
+		"marked": "15.0.12",
 		"prettier": "3.3.3",
 		"webpack": "5.94.0",
 		"webpack-cli": "5.1.4",

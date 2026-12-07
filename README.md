@@ -1,14 +1,14 @@
-# Heart & Circulation
+# VR Heart App
 
 A classroom WebXR lesson. A student puts on a headset, looks at a reference model of a human heart on a virtual table, watches it come apart, points at chambers and valves with a controller, traces one path of blood through them, and puts the heart back together by naming each part.
 
-The page title is **Heart & Circulation — VR Lesson**. The default experience is the lesson. There is no account, no typing, and no score stored anywhere.
+The lesson page is titled **Heart & Circulation — VR Lesson**. The default experience is the lesson. There is no account, no typing, and no score stored anywhere.
 
-**Try it:** <https://3dhermit.github.io/webxr/>
+**Try it:** <https://3dhermit.github.io/VR-Heart-App/>
 
-**Wiki:** [docs/wiki/Home.md](docs/wiki/Home.md) (source for the GitHub wiki)
+**Docs:** <https://3dhermit.github.io/VR-Heart-App/docs/>
 
-**App overview:** [docs/overview.md](docs/overview.md)
+Those pages are generated from `docs/wiki/` (the nav is `docs/wiki/_Sidebar.md`), this README, and [docs/overview.md](docs/overview.md). `npm run build` writes them to `dist/docs/`. Webpack sets no `publicPath`, so the lesson, `/next/`, and the docs keep relative URLs.
 
 ## What you can do
 
@@ -35,8 +35,8 @@ The lesson file also records NGSS alignments **HS-LS1-2** and **MS-LS1-3**, a fo
 Node.js `20.x` or later and npm `10.x` or later match the CI workflow and the original sample.
 
 ```bash
-git clone https://github.com/3dhermit/webxr.git
-cd webxr
+git clone https://github.com/3dhermit/VR-Heart-App.git
+cd VR-Heart-App
 npm install
 npm run dev
 ```
@@ -63,7 +63,7 @@ npm run build      # writes dist/
 
 The lesson is an `immersive-vr` session. Three.js adds a **VR** button. Student text is drawn in the scene (`src/lesson/text.js`); the HTML page only shows an attribution line on a monitor.
 
-**Published site.** Open <https://3dhermit.github.io/webxr/> in the headset browser (Meta Quest Browser or another WebXR browser). That URL is the GitHub Pages deploy of `main`. A second copy, built from the `anatomy-vr` branch when that branch exists, is at <https://3dhermit.github.io/webxr/next/>. These pages describe `main`.
+**Published site.** Open <https://3dhermit.github.io/VR-Heart-App/> in the headset browser (Meta Quest Browser or another WebXR browser). That URL is the GitHub Pages deploy of `main`. A second copy, built from the `anatomy-vr` branch when that branch exists, is at <https://3dhermit.github.io/VR-Heart-App/next/>. These pages describe `main`. The docs are at <https://3dhermit.github.io/VR-Heart-App/docs/>.
 
 **Same machine, over the network.** With `npm run dev` running, join the headset to the same LAN and open the `https://<computer-ip>:8081/` line from the Webpack log. Accept the certificate warning.
 
@@ -82,10 +82,10 @@ src/lesson/text.js        in-scene panels, labels, Continue plate
 src/lessons/heart.json    the lesson
 src/assets/anatomy/       optimized heart GLB, parts.json, notice
 src/tutorial.js           optional target-practice demo
-tools/                    registry generator, lesson validator, probe page
+tools/                    registry generator, lesson validator, docs builder
 assets-source/            original GLB and crosswalk (not copied into dist/)
 docs/overview.md          architecture and flow
-docs/wiki/                GitHub-wiki pages
+docs/wiki/                Markdown source for the docs site
 .github/workflows/deploy.yml
 ```
 

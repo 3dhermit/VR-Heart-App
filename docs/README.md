@@ -4,11 +4,11 @@ A WebXR teaching tool for a classroom of Meta Quest 2 headsets. The student puts
 headset, studies a real reference heart, and learns the circulatory system by
 disassembling it, tracing blood flow, and reassembling it from memory.
 
-The current description of the app is [App overview](overview.md). GitHub-wiki pages
-live in [`docs/wiki/`](wiki/Home.md) (`Home`, `Getting-Started`, `Architecture`,
-`Features`, `Lesson`, `Assets`, `Development`, `Deployment`, and `_Sidebar.md`) so they
-can be published to the wiki as-is. The notes below are the longer engineering record
-and stay in this folder so they version with the code.
+The current description of the app is [App overview](overview.md). The published
+docs are generated from [`docs/wiki/`](wiki/Home.md) into `dist/docs/` on every
+`npm run build`, and served at <https://3dhermit.github.io/VR-Heart-App/docs/>.
+The notes below are the longer engineering record and stay in this folder so they
+version with the code.
 
 ## Quick start
 
@@ -46,8 +46,9 @@ Hand both links to a colleague and compare them on hardware:
 
 | URL | Built from | Use it for |
 |---|---|---|
-| `https://3dhermit.github.io/webxr/` | `main` | **the lesson a class gets.** Treat this branch as "shipped". |
-| `https://3dhermit.github.io/webxr/next/` | `anatomy-vr` | a candidate under test — new step, new wording, new asset |
+| `https://3dhermit.github.io/VR-Heart-App/` | `main` | **the lesson a class gets.** Treat this branch as "shipped". |
+| `https://3dhermit.github.io/VR-Heart-App/docs/` | `main` | docs generated from `docs/wiki/` |
+| `https://3dhermit.github.io/VR-Heart-App/next/` | `anatomy-vr` | a candidate under test — new step, new wording, new asset |
 
 This exists because a free GitHub Pages site has **one** deployment per repo, not one per
 branch. So one workflow builds both copies and publishes a single artifact: `main` at the
@@ -93,8 +94,9 @@ Malformed lesson JSON fails the deploy instead of appearing in front of 28 stude
 
 | URL | Branch | What it is |
 |---|---|---|
-| <https://3dhermit.github.io/webxr/> | `main` | the classroom lesson |
-| <https://3dhermit.github.io/webxr/next/> | `anatomy-vr` | candidate, for side-by-side testing |
+| <https://3dhermit.github.io/VR-Heart-App/> | `main` | the classroom lesson |
+| <https://3dhermit.github.io/VR-Heart-App/docs/> | `main` | generated docs |
+| <https://3dhermit.github.io/VR-Heart-App/next/> | `anatomy-vr` | candidate, for side-by-side testing |
 
 Both come from one workflow and one Pages artifact — see
 [deployment](deployment.md).

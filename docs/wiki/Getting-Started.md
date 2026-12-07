@@ -11,8 +11,8 @@ Those versions are what Meta's [WebXR first steps](https://developers.meta.com/v
 ## Install and run
 
 ```bash
-git clone https://github.com/3dhermit/webxr.git
-cd webxr
+git clone https://github.com/3dhermit/VR-Heart-App.git
+cd VR-Heart-App
 npm install
 npm run dev
 ```
@@ -46,7 +46,7 @@ Orbit controls move the preview camera until a session starts. `src/index.js` se
 
 ## On a Meta Quest headset
 
-The published lesson is <https://3dhermit.github.io/webxr/>. Open it in the headset browser and press **VR**.
+The published lesson is <https://3dhermit.github.io/VR-Heart-App/>. Open it in the headset browser and press **VR**. Docs for this build are at <https://3dhermit.github.io/VR-Heart-App/docs/>.
 
 To use your own dev server:
 

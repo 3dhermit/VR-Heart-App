@@ -25,10 +25,11 @@ Webpack sets no `publicPath`. Asset URLs in the lesson are relative (`assets/ana
 
 | URL | Tree |
 |---|---|
-| <https://3dhermit.github.io/webxr/> | `main` |
-| <https://3dhermit.github.io/webxr/next/> | `anatomy-vr`, when the branch exists at publish time |
+| <https://3dhermit.github.io/VR-Heart-App/> | `main` |
+| <https://3dhermit.github.io/VR-Heart-App/next/> | `anatomy-vr`, when the branch exists at publish time |
+| <https://3dhermit.github.io/VR-Heart-App/docs/> | `main` (`dist/docs/`, generated from `docs/wiki/`) |
 
-Both URLs responded during the documentation pass. The pages in this wiki describe `main`. Features that exist only on `anatomy-vr` are not listed in [Features](Features).
+The pages in this docs set describe `main`. Features that exist only on `anatomy-vr` are not listed in [Features](Features).
 
 The repository homepage field is the classroom URL above.
 
@@ -39,7 +40,7 @@ npm run validate
 npm run build
 ```
 
-Output is `dist/` (`index.html`, `index.bundle.js`, source map, and `assets/`). `webpack.config.cjs` sets `mode: 'development'` and `devtool: 'source-map'` for that build. `output.clean` is true, so a previous `dist/` is removed first.
+Output is `dist/` (`index.html`, `index.bundle.js`, source map, `assets/`, and `docs/`). The docs HTML is produced after the Webpack emit by `tools/build-docs.mjs`. `webpack.config.cjs` sets `mode: 'development'` and `devtool: 'source-map'`, and it does not set `publicPath`. `output.clean` is true, so a previous `dist/` is removed first. Open `dist/docs/index.html` for the docs, or serve `dist/` and open `docs/`.
 
 WebXR needs a secure context. The dev server is already HTTPS. A static host for `dist/` needs HTTPS as well. GitHub Pages provides that for the URLs above.
 

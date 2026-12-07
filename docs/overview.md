@@ -1,6 +1,6 @@
 # App overview
 
-This page describes the application on `main`: a WebXR heart lesson. It follows the code in `src/`, `tools/`, and `src/lessons/heart.json`. The GitHub Actions workflow also publishes the `anatomy-vr` branch at `/next/` when that branch exists. That branch is a different tree and is not described here.
+VR Heart App, on `main`, is a WebXR heart lesson. This page follows the code in `src/`, `tools/`, and `src/lessons/heart.json`. The GitHub Actions workflow also publishes the `anatomy-vr` branch at `/next/` when that branch exists. That branch is a different tree and is not described here.
 
 ## What the app is
 
@@ -195,8 +195,9 @@ The optimized GLB was produced with gltf-transform, documented in `src/assets/an
 
 Live URLs that returned HTTP 200 while these docs were written:
 
-- <https://3dhermit.github.io/webxr/>
-- <https://3dhermit.github.io/webxr/next/>
+- <https://3dhermit.github.io/VR-Heart-App/>
+- <https://3dhermit.github.io/VR-Heart-App/next/>
+- <https://3dhermit.github.io/VR-Heart-App/docs/>
 
 ## Work in progress
 

@@ -35,4 +35,4 @@ What `main` actually does in a session. File references are the implementation, 
 - **Naming order.** `Lesson.shuffle` is a fixed permutation, so step 5 asks for the eight core parts in the same order every session.
 - **Video.** `assets-source/AnatomogeCapture_clip.mp4` is in the repository and is not loaded by `src/`.
 - **Lesson sound and haptics.** Those outputs exist in the target-practice demo only.
-- **`/next/`.** The deploy workflow can publish branch `anatomy-vr` at <https://3dhermit.github.io/webxr/next/>. That branch is ahead of `main` and is outside this feature list.
+- **`/next/`.** The deploy workflow can publish branch `anatomy-vr` at <https://3dhermit.github.io/VR-Heart-App/next/>. That branch is ahead of `main` and is outside this feature list.

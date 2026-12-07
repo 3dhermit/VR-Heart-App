@@ -24,8 +24,19 @@ module.exports = {
 		filename: '[name].bundle.js',
 		path: path.resolve(__dirname, 'dist'),
 		clean: true,
+		// No publicPath. Relative asset URLs keep the lesson working at the Pages root,
+		// under /next/, and on the local dev server. An absolute /VR-Heart-App/ path
+		// would break the other two.
 	},
 	plugins: [
+		{
+			apply(compiler) {
+				compiler.hooks.afterEmit.tapPromise('BuildDocs', async () => {
+					const { buildDocs } = await import('./tools/build-docs.mjs');
+					await buildDocs(path.join(compiler.options.output.path, 'docs'));
+				});
+			},
+		},
 		new ESLintPlugin({
 			extensions: ['js'],
 			eslintPath: require.resolve('eslint'),

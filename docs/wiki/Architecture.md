@@ -2,7 +2,7 @@
 
 The lesson is data plus three runtime modules. `src/lessons/heart.json` says what to teach. `src/assets/anatomy/parts.json` says what the meshes are. `src/lesson/lesson.js` and `src/lesson/anatomy.js` execute a fixed set of verbs.
 
-A longer version with the same facts is `docs/overview.md` in the git repository.
+A longer version with the same facts is [Overview](Overview).
 
 ## Boot
 

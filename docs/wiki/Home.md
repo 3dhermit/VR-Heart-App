@@ -1,16 +1,17 @@
-# Heart & Circulation
+# VR Heart App
 
-A WebXR lesson for a classroom headset. The student studies a reference model of a human heart, follows five steps, traces blood through the chambers and valves, and reassembles the heart by pointing at each part.
+A classroom WebXR lesson. The student studies a reference model of a human heart, follows five steps, traces blood through the chambers and valves, and reassembles the heart by pointing at each part.
 
-The page is titled **Heart & Circulation — VR Lesson**. The default URL opens that lesson. There is no sign-in and no saved score.
+The lesson page is titled **Heart & Circulation — VR Lesson**. The default URL opens that lesson. There is no sign-in and no saved score.
 
 | | |
 |---|---|
-| Classroom site (`main`) | <https://3dhermit.github.io/webxr/> |
-| Candidate copy (`anatomy-vr`, when that branch exists) | <https://3dhermit.github.io/webxr/next/> |
-| Repository | <https://github.com/3dhermit/webxr> |
+| Classroom site (`main`) | <https://3dhermit.github.io/VR-Heart-App/> |
+| Candidate copy (`anatomy-vr`, when that branch exists) | <https://3dhermit.github.io/VR-Heart-App/next/> |
+| Docs (this section) | <https://3dhermit.github.io/VR-Heart-App/docs/> |
+| Repository | <https://github.com/3dhermit/VR-Heart-App> |
 
-These wiki pages describe the `main` tree. The `/next/` site is built from another branch.
+These pages describe the `main` tree. The `/next/` site is built from another branch.
 
 ## Start here
 
@@ -22,7 +23,7 @@ These wiki pages describe the `main` tree. The `/next/` site is built from anoth
 - [Development](Development) — validator, registry generator, debug flag
 - [Deployment](Deployment) — GitHub Pages workflow
 
-The same material is versioned in the repository under `docs/wiki/`. A longer module-by-module write-up is `docs/overview.md` in that repository.
+The Markdown source is `docs/wiki/` in the repository. `npm run build` turns it into this site. The longer module write-up is [Overview](Overview). The repository README is [README](Readme).
 
 ## Where it came from
 
