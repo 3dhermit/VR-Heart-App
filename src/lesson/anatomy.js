@@ -531,6 +531,7 @@ export class AnatomyModel {
 	 * enlarged invisible sphere so a student is tested on anatomy, not on aim.
 	 */
 	hitList(raycaster, { hitSphereMinMetres = 0.025, only } = {}) {
+		if (!this.group.visible) return [];
 		const meshes = [];
 		const spheres = [];
 		const sv = new THREE.Vector3();

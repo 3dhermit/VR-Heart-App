@@ -32,6 +32,12 @@ const FLOW_BLUE = 0x3a7ec8;
 const FLOW_RED = 0xc23a3a;
 const FLOW_BLUE_IDS = new Set(['UBERON:0002078', 'UBERON:0002134', 'UBERON:0002080', 'UBERON:0002146']);
 const FLOW_RED_IDS = new Set(['UBERON:0002079', 'UBERON:0002135', 'UBERON:0002084', 'UBERON:0002137']);
+/** A mesh stays hittable when only an ancestor is hidden. Walk up so a faded menu cannot be pressed. */
+function onScreen(obj) {
+	for (let o = obj; o; o = o.parent) if (o.visible === false) return false;
+	return !!obj;
+}
+
 const QUIZ_HIGHLIGHT = [
 	['UBERON:0002135'],
 	['UBERON:0002134', 'UBERON:0002146', 'UBERON:0002135', 'UBERON:0002137'],
@@ -223,10 +229,11 @@ export class Lesson {
 		else this.prompt.set(`${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`);
 		const fb = this.scriptText(`${st.id}.feedback.${this.level}`, `${st.id}.feedback`);
 		this.say(fb || this.misconceptionFor(st.id));
-		if (fb) this.playClip(`feedback:${st.id}`);
+		// The start clip owns the speaker. Step audio waits until that clip has finished.
+		if (fb && !this._awaitIntro) this.playClip(`feedback:${st.id}`);
 		if (this.goal) {
 			this.goal.text = st.title || '';
-			this.goal.visible = !!st.title;
+			this.goal.visible = !!st.title && !this._awaitIntro;
 			this.goal.sync(() => liftText(this.goal, 22));
 		}
 	}
@@ -755,6 +762,11 @@ export class Lesson {
 		this.tryPlayIntroAudio();
 	}
 
+	/** True while the instruction words are up, or the heart is still fading in after them. */
+	introLocked() {
+		return !!(this._awaitIntro || this._heartFade);
+	}
+
 	dismissIntro() {
 		if (!this.intro?.visible && !this._awaitIntro) return;
 		if (this.introAudioBusy()) return;
@@ -816,6 +828,12 @@ export class Lesson {
 		}
 		this.tickHeartFade(dt);
 		if (!(this._awaitIntro || this.intro?.visible)) return;
+		if (this._awaitIntro) {
+			if (this.goal) this.goal.visible = false;
+			if (this.prompt) this.prompt.group.visible = false;
+			if (this.feedback) this.feedback.group.visible = false;
+			if (this.model?.reveal) this.model.setReveal(0);
+		}
 		if (this._introFade) {
 			this._introFade.t += dt;
 			const k = Math.min(1, this._introFade.t / this._introFade.dur);
@@ -831,6 +849,9 @@ export class Lesson {
 					this.setHudFade(0);
 					this.beginHeartFade();
 					this.beginCardFade();
+					if (this.goal) this.goal.visible = !!this.goal.text;
+					const st = this.steps[this.i];
+					if (st) this.playClip(`feedback:${st.id}`);
 				} else {
 					this._introInDone = true;
 					this.introTimer = 0;
@@ -1487,6 +1508,7 @@ export class Lesson {
 	}
 
 	next() {
+		if (this.introLocked()) return false;
 		if (!this.continueOn) return false;
 		if (this._leave) return false;
 		if (this.quiz) return false;
@@ -1727,6 +1749,7 @@ export class Lesson {
 	}
 
 	prev() {
+		if (this.introLocked()) return;
 		if (this.i > 0) this.enterStep(this.i - 1);
 	}
 
@@ -1973,6 +1996,7 @@ export class Lesson {
 
 	/** A trigger press on a part. This is where formative feedback is produced. */
 	select(id) {
+		if (this.introLocked()) return null;
 		if (!id) {
 			if (this.done) this.reset();
 			return null;
@@ -2129,6 +2153,7 @@ export class Lesson {
 	}
 
 	openVideo(id, at) {
+		if (this.introLocked()) return false;
 		if (this.pano?.isOpen) this.closePano();
 		const clip = id || this.defaultVideoId();
 		if (!this.video.open(clip, at)) return false;
@@ -2151,6 +2176,7 @@ export class Lesson {
 	}
 
 	openPano() {
+		if (this.introLocked()) return false;
 		if (this.video?.isOpen) this.closeVideo();
 		if (!this.pano.open()) return false;
 		this._awaitIntro = false;
@@ -2219,6 +2245,7 @@ export class Lesson {
 	 * Trigger stays select/advance so the two verbs never collide.
 	 */
 	grabStart(hand, controllers, via = 'squeeze') {
+		if (this.introLocked()) return false;
 		if (this.grab) return false;
 		const ct = controllers?.[hand];
 		if (!ct?.gripSpace) return false;
@@ -2337,6 +2364,7 @@ export class Lesson {
 	}
 
 	askRestart() {
+		if (this.introLocked()) return false;
 		this._restartAsk = true;
 		if (this.restartBtn) this.restartBtn.visible = false;
 		if (this.homeBtn) this.homeBtn.visible = false;
@@ -2381,27 +2409,28 @@ export class Lesson {
 	}
 
 	uiFromRay() {
-		if (this.intro?.visible && this.introSpeaker && this.ray.intersectObject(this.introSpeaker.userData.hit, false).length)
+		if (this.introLocked()) return null;
+		if (onScreen(this.introSpeaker) && this.ray.intersectObject(this.introSpeaker.userData.hit, false).length)
 			return 'intro-audio';
-		if (this.promptSpeaker?.visible && this.prompt?.group.visible && this.ray.intersectObject(this.promptSpeaker.userData.hit, false).length)
+		if (onScreen(this.promptSpeaker) && this.ray.intersectObject(this.promptSpeaker.userData.hit, false).length)
 			return 'prompt-audio';
-		if (this.quizSpeaker?.visible && this.quizHud?.visible && this.ray.intersectObject(this.quizSpeaker.userData.hit, false).length)
+		if (onScreen(this.quizSpeaker) && this.ray.intersectObject(this.quizSpeaker.userData.hit, false).length)
 			return 'quiz-audio';
-		if (this.continueOn && this._continuePick !== false && this.continueBtn.visible && this.ray.intersectObject(btnHit(this.continueBtn), false).length)
+		if (this.continueOn && this._continuePick !== false && onScreen(this.continueBtn) && this.ray.intersectObject(btnHit(this.continueBtn), false).length)
 			return 'continue';
-		if (this.nextBtn?.visible && this.continueOn && this.ray.intersectObject(btnHit(this.nextBtn), false).length) return 'next';
-		if (this.backBtn?.visible && this.ray.intersectObject(btnHit(this.backBtn), false).length) return 'back';
-		if (this.homeBtn?.visible && this.ray.intersectObject(btnHit(this.homeBtn), false).length) return 'home';
-		if (this.playBtn.visible && this.ray.intersectObject(btnHit(this.playBtn), false).length) return 'play';
-		if (this.play360Btn?.visible && this.ray.intersectObject(btnHit(this.play360Btn), false).length) return 'play360';
-		if (this.passBtn?.visible && this.ray.intersectObject(btnHit(this.passBtn), false).length) return 'pass';
-		if (this.yesBtn?.visible && this.ray.intersectObject(btnHit(this.yesBtn), false).length) return 'restart-yes';
-		if (this.noBtn?.visible && this.ray.intersectObject(btnHit(this.noBtn), false).length) return 'restart-no';
-		if (this.restartBtn?.visible && this.ray.intersectObject(btnHit(this.restartBtn), false).length) return 'restart';
+		if (onScreen(this.nextBtn) && this.continueOn && this.ray.intersectObject(btnHit(this.nextBtn), false).length) return 'next';
+		if (onScreen(this.backBtn) && this.ray.intersectObject(btnHit(this.backBtn), false).length) return 'back';
+		if (onScreen(this.homeBtn) && this.ray.intersectObject(btnHit(this.homeBtn), false).length) return 'home';
+		if (onScreen(this.playBtn) && this.ray.intersectObject(btnHit(this.playBtn), false).length) return 'play';
+		if (onScreen(this.play360Btn) && this.ray.intersectObject(btnHit(this.play360Btn), false).length) return 'play360';
+		if (onScreen(this.passBtn) && this.ray.intersectObject(btnHit(this.passBtn), false).length) return 'pass';
+		if (onScreen(this.yesBtn) && this.ray.intersectObject(btnHit(this.yesBtn), false).length) return 'restart-yes';
+		if (onScreen(this.noBtn) && this.ray.intersectObject(btnHit(this.noBtn), false).length) return 'restart-no';
+		if (onScreen(this.restartBtn) && this.ray.intersectObject(btnHit(this.restartBtn), false).length) return 'restart';
 		if (this.quiz) {
 			for (let i = 0; i < this.quizBtns.length; i++) {
 				const b = this.quizBtns[i];
-				if (b.visible && this.ray.intersectObject(btnHit(b), false).length) return `quiz-${i}`;
+				if (onScreen(b) && this.ray.intersectObject(btnHit(b), false).length) return `quiz-${i}`;
 			}
 		}
 		return null;
@@ -2409,6 +2438,7 @@ export class Lesson {
 
 	/** Hit under the current this.ray: UI plate, video control, or anatomy part. */
 	probe() {
+		if (this.introLocked()) return { dist: null, ui: null, partId: null };
 		if (this.video?.isOpen) {
 			const close = this.video.pickClose(this.ray);
 			const play = this.video.pickPlay(this.ray);

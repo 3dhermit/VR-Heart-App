@@ -146,7 +146,9 @@ function onFrame(delta, _time, globals) {
 	const controllers = globals.controllers;
 	lesson.update(delta, controllers);
 
+	const introLocked = lesson.introLocked();
 	for (const hand of ['right', 'left']) {
+		if (introLocked) break;
 		const ct = controllers[hand];
 		if (!ct?.gamepad?.getButtonClick?.(XR_BUTTONS.TRIGGER)) continue;
 		lesson.lastHand = hand;
@@ -187,6 +189,7 @@ function onFrame(delta, _time, globals) {
 	}
 
 	for (const hand of ['right', 'left']) {
+		if (introLocked) break;
 		const gp = controllers[hand]?.gamepad;
 		if (!gp) continue;
 		if (gp.getButtonDown?.(XR_BUTTONS.SQUEEZE)) {
@@ -196,7 +199,7 @@ function onFrame(delta, _time, globals) {
 		if (gp.getButtonUp?.(XR_BUTTONS.SQUEEZE)) lesson.grabEnd(hand, 'squeeze');
 	}
 
-	if (controllers?.left?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE) && controllers?.right?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE)) {
+	if (!introLocked && controllers?.left?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE) && controllers?.right?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE)) {
 		lesson._resetHold = (lesson._resetHold || 0) + delta;
 		if (lesson._resetHold >= 1.5) {
 			lesson._resetHold = 0;
