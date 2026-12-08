@@ -1394,7 +1394,7 @@ export class Lesson {
 		this.feedback.group.position.set(x, y, z);
 	}
 
-	/** Radial menu rides the height ring under the heart. */
+	/** Radial menu sits below the gold height ring so the chips clear the heart. */
 	parkHud() {
 		if (!this.hudBtns) return;
 		const pos = this.hudBtns.position;
@@ -1404,15 +1404,18 @@ export class Lesson {
 		if (this.heightRing?.visible) {
 			const p = this.heightRing.position;
 			tx = p.x;
-			ty = p.y + 0.055;
+			// The step dots sit ~9 cm above the group origin. Keep that top edge under the
+			// torus, and nudge the cluster toward the reader so it does not draw on the ring.
+			ty = p.y - 0.2;
 			tz = p.z;
 			const ox = -p.x;
 			const oz = -p.z;
 			const len = Math.hypot(ox, oz);
+			const nudge = 0.08;
 			if (len > 1e-4) {
-				tx += (ox / len) * 0.02;
-				tz += (oz / len) * 0.02;
-			} else tz += 0.02;
+				tx += (ox / len) * nudge;
+				tz += (oz / len) * nudge;
+			} else tz += nudge;
 		} else if (this._hudHome) {
 			tx = this._hudHome.x;
 			ty = this._hudHome.y;
