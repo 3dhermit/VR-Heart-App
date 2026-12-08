@@ -68,7 +68,7 @@ export class Panel {
 		this.back = new THREE.Mesh(
 			new THREE.PlaneGeometry(width, 0.1),
 			new THREE.MeshBasicMaterial({
-				color: 0x101418,
+				color: UI.panel,
 				transparent: true,
 				opacity: 0.82,
 				depthWrite: false,
@@ -76,7 +76,7 @@ export class Panel {
 		);
 		this.back.position.z = -0.002;
 		this.group.add(this.back, this.text);
-		this.text.position.set(-width / 2 + padding, 0, 0);
+		this.text.position.set(-width / 2 + padding, 0, 0.008);
 		this.text.anchorX = 'left';
 		this.text.anchorY = 'top';
 		this.width = width;
@@ -158,18 +158,208 @@ export function updateLeaderLine(line, fromWorld, toWorld) {
 	line.geometry.computeBoundingSphere();
 }
 
+/** Raycast mesh for a makeButton (invisible pad, 2× the art by default). */
+export function btnHit(btn) {
+	return btn?.userData?.hit || btn?.userData?.plate;
+}
+
+/**
+ * Troika sync() rebuilds glyph materials and drops depth flags. Call after every sync
+ * so type paints after (and in front of) a depthTest-off plate.
+ */
+export function liftText(text, order) {
+	if (!text) return;
+	text.traverse((o) => {
+		o.renderOrder = order;
+		const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+		for (const m of mats) {
+			m.depthTest = false;
+			m.depthWrite = false;
+			m.transparent = true;
+			m.needsUpdate = true;
+		}
+	});
+}
+
+export const UI = {
+	ink: 0x141820,
+	gold: 0xe0a03a,
+	goldDim: 0x6a5a38,
+	quiz: 0x2c2748,
+	panel: 0x12151c,
+};
+
 /** 3D button: a plate plus a caption. Returns an Object3D whose userData.onClick we wire up. */
-export function makeButton({ label, width = 0.2, height = 0.055, fontSize = 0.02 }) {
+export function makeButton({
+	label,
+	width = 0.2,
+	height = 0.055,
+	fontSize = 0.02,
+	hitScale = 2,
+	fill = UI.ink,
+	rim = UI.gold,
+}) {
 	const g = new THREE.Group();
+	const rimMesh = new THREE.Mesh(
+		new THREE.PlaneGeometry(width + 0.004, height + 0.004),
+		new THREE.MeshBasicMaterial({
+			color: rim,
+			depthTest: false,
+			depthWrite: false,
+			transparent: true,
+		}),
+	);
+	rimMesh.position.z = -0.001;
+	rimMesh.renderOrder = 27;
 	const plate = new THREE.Mesh(
 		new THREE.PlaneGeometry(width, height),
-		new THREE.MeshStandardMaterial({ color: 0x2f6fb3, roughness: 0.6 }),
+		new THREE.MeshBasicMaterial({
+			color: fill,
+			transparent: true,
+			opacity: 0.94,
+			depthTest: false,
+			depthWrite: false,
+		}),
 	);
 	const caption = makeText({ fontSize, maxWidth: width, anchorX: 'center', anchorY: 'middle', align: 'center' });
 	caption.text = label;
-	caption.sync();
-	g.add(plate, caption);
+	const hit = new THREE.Mesh(
+		new THREE.PlaneGeometry(width * hitScale, height * hitScale),
+		new THREE.MeshBasicMaterial({ visible: false, depthTest: false, depthWrite: false }),
+	);
+	plate.renderOrder = 28;
+	hit.renderOrder = 40;
+	g.add(rimMesh, plate, caption, hit);
+	// Millimetres in front of the plate, and a higher renderOrder: HUD plates use
+	// depthTest false, so a caption at the default order 0 is painted then covered.
+	caption.position.z = 0.012;
+	liftText(caption, 32);
+	caption.sync(() => liftText(caption, 32));
 	g.userData.plate = plate;
+	g.userData.rim = rimMesh;
 	g.userData.caption = caption;
+	g.userData.hit = hit;
+	return g;
+}
+
+/** Change a makeButton caption in place (Mute / Unmute / Sound on). */
+export function setButtonLabel(btn, label) {
+	const cap = btn?.userData?.caption;
+	if (!cap) return btn;
+	cap.text = label;
+	cap.sync(() => liftText(cap, cap.renderOrder || 32));
+	return btn;
+}
+
+function uiMat(color) {
+	return new THREE.MeshBasicMaterial({
+		color,
+		depthTest: false,
+		depthWrite: false,
+		transparent: true,
+		side: THREE.DoubleSide,
+	});
+}
+
+/** Circular gold-rim disc with a mesh icon. Hit pad is 2× diameter. */
+export function makeIconButton({ diameter = 0.056, hitScale = 2, fill = UI.ink, rim = UI.gold, icon = null }) {
+	const g = new THREE.Group();
+	const r = diameter / 2;
+	const plate = new THREE.Mesh(new THREE.CircleGeometry(r * 0.9, 40), uiMat(fill));
+	const ring = new THREE.Mesh(new THREE.RingGeometry(r * 0.9, r, 40), uiMat(rim));
+	ring.position.z = 0.001;
+	plate.renderOrder = 28;
+	ring.renderOrder = 29;
+	const hit = new THREE.Mesh(
+		new THREE.CircleGeometry(r * hitScale, 24),
+		new THREE.MeshBasicMaterial({ visible: false, depthTest: false, depthWrite: false }),
+	);
+	hit.renderOrder = 40;
+	g.add(plate, ring, hit);
+	if (icon) {
+		icon.position.z = 0.012;
+		icon.traverse((o) => {
+			o.renderOrder = 32;
+			if (o.material) {
+				o.material.depthTest = false;
+				o.material.depthWrite = false;
+			}
+		});
+		g.add(icon);
+	}
+	g.userData.plate = plate;
+	g.userData.rim = ring;
+	g.userData.hit = hit;
+	g.userData.caption = null;
+	return g;
+}
+
+export function iconHome() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const body = new THREE.Mesh(new THREE.PlaneGeometry(0.016, 0.012), m);
+	body.position.y = -0.004;
+	const roof = new THREE.Mesh(new THREE.CircleGeometry(0.013, 3), m);
+	roof.rotation.z = Math.PI / 2;
+	roof.position.y = 0.007;
+	g.add(body, roof);
+	return g;
+}
+
+/** dir −1 = back (<), +1 = next (>). Sign is flipped vs rotation math so the pixels match. */
+export function iconChevron(dir = 1) {
+	dir = -dir;
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const a = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.0032), m);
+	const b = new THREE.Mesh(new THREE.PlaneGeometry(0.018, 0.0032), m);
+	a.rotation.z = (dir * Math.PI) / 4;
+	b.rotation.z = (dir * -Math.PI) / 4;
+	a.position.set(dir * -0.002, 0.0055, 0);
+	b.position.set(dir * -0.002, -0.0055, 0);
+	g.add(a, b);
+	return g;
+}
+
+export function iconPlay() {
+	const tri = new THREE.Mesh(new THREE.CircleGeometry(0.011, 3), uiMat(UI.gold));
+	tri.rotation.z = 0;
+	return tri;
+}
+
+/** Globe + play: 360 clip, not the lecture plate. */
+export function icon360() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	g.add(new THREE.Mesh(new THREE.RingGeometry(0.007, 0.012, 28), m));
+	const mer = new THREE.Mesh(new THREE.RingGeometry(0.007, 0.011, 20, 1, 0, Math.PI), m);
+	mer.rotation.y = Math.PI / 2;
+	g.add(mer);
+	const tri = new THREE.Mesh(new THREE.CircleGeometry(0.0045, 3), m);
+	tri.position.z = 0.001;
+	g.add(tri);
+	return g;
+}
+
+export function iconPass() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const a = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), m);
+	const b = new THREE.Mesh(new THREE.RingGeometry(0.006, 0.011, 24), m);
+	a.position.x = -0.005;
+	b.position.x = 0.005;
+	g.add(a, b);
+	return g;
+}
+
+/** Circular arrow. Home is the house; this is start-over. */
+export function iconRestart() {
+	const g = new THREE.Group();
+	const m = uiMat(UI.gold);
+	const arc = new THREE.Mesh(new THREE.RingGeometry(0.007, 0.011, 28, 1, 0.55, Math.PI * 1.55), m);
+	const tip = new THREE.Mesh(new THREE.CircleGeometry(0.0055, 3), m);
+	tip.rotation.z = -0.55;
+	tip.position.set(0.008, 0.007, 0);
+	g.add(arc, tip);
 	return g;
 }

@@ -4,6 +4,7 @@
  *
  *   index.html                 student mode (default)
  *   index.html?level=ms        the same lesson in the younger reading register
+ *   index.html?step=5          skip intro, land on lesson step 5 (s5-retrieve)
  *   index.html?debug=1         desktop-only dev HUD plus arrow-key stepping (never in the headset)
  *   index.html?demo=tutorial   the original webxr-first-steps blaster tutorial
  *
@@ -17,9 +18,20 @@ import { init } from './init.js';
 import lessonData from './lessons/heart.json';
 import { makeText } from './lesson/text.js';
 import registry from './assets/anatomy/parts.json';
+import { unlockMedia } from './lesson/audio.js';
 
 const params = new URLSearchParams(window.location.search);
 const DEBUG = params.get('debug') === '1';
+
+function parseStepParam(raw) {
+	if (!raw) return null;
+	const n = parseInt(raw, 10);
+	if (Number.isFinite(n) && String(n) === raw && n >= 1) return n - 1;
+	const i = lessonData.steps.findIndex((s) => s.id === raw);
+	return i >= 0 ? i : null;
+}
+
+document.addEventListener('pointerdown', unlockMedia, true);
 
 let g; // { scene, camera, renderer, player, controllers }, filled by init()
 let model;
@@ -35,7 +47,6 @@ async function boot() {
 	});
 	model.place(lessonData.runtime.tablePlacement);
 	model.explodeGain = lessonData.runtime.explodeGain ?? 0.55;
-	g.player.add(model.group);
 
 	lesson = new Lesson({
 		player: g.player,
@@ -45,12 +56,16 @@ async function boot() {
 		data: lessonData,
 		level: params.get('level') || undefined,
 		debug: DEBUG,
+		sky: g.sky,
 	});
-	g.player.add(lesson.root);
+	lesson.stage.add(model.group);
 
 	status.visible = false;
-	lesson.enterStep(0);
+	const jump = parseStepParam(params.get('step'));
+	if (jump != null) lesson.jumpTo(jump);
+	else lesson.enterStep(0);
 	ready = true;
+	if (g.renderer.xr.isPresenting) lesson.onXrStart();
 
 	// Dev hooks, student-mode-clean: a headset student gets no developer surface at all.
 	if (DEBUG) {
@@ -61,8 +76,8 @@ async function boot() {
 	}
 }
 
-function setupScene({ scene, camera, renderer, player, controllers, controls }) {
-	g = { scene, camera, renderer, player, controllers, controls };
+function setupScene({ scene, camera, renderer, player, controllers, controls, sky }) {
+	g = { scene, camera, renderer, player, controllers, controls, sky };
 
 	// On a monitor, put the preview camera where a student's head will be, so what the developer
 	// sees is what the class sees. In the headset XR drives the camera, so OrbitControls is off.
@@ -84,7 +99,10 @@ function setupScene({ scene, camera, renderer, player, controllers, controls }) 
 	}
 
 	// Quest 2 has a narrow lens sweet spot; fixed foveation buys resolution where the eye looks.
-	renderer.xr.addEventListener?.('sessionstart', () => renderer.xr.setFoveation?.(1));
+	renderer.xr.addEventListener?.('sessionstart', () => {
+		renderer.xr.setFoveation?.(1);
+		lesson?.onXrStart?.();
+	});
 
 	status = makeText({
 		fontSize: 0.03,
@@ -114,7 +132,11 @@ function setupScene({ scene, camera, renderer, player, controllers, controls }) 
 			if (e.key === 'ArrowRight') lesson.next();
 			else if (e.key === 'ArrowLeft') lesson.prev();
 			else if (e.key === 'Enter' || e.key === ' ') lesson.select(lesson.hover);
+			else if (e.key === 'v') lesson.video?.isOpen ? lesson.closeVideo() : lesson.openVideo();
+			else if (e.key === 'p') lesson.togglePassthrough();
+			else if (e.key === 'c') lesson.recenterToGaze();
 			else if (e.key === 'r') lesson.reset();
+			else if (e.key >= '1' && e.key <= '9') lesson.jumpTo(+e.key - 1);
 		});
 	}
 }
@@ -124,11 +146,85 @@ function onFrame(delta, _time, globals) {
 	const controllers = globals.controllers;
 	lesson.update(delta, controllers);
 
-	const ct = controllers.right || controllers.left;
-	if (ct?.gamepad?.getButtonClick?.(XR_BUTTONS.TRIGGER)) {
+	for (const hand of ['right', 'left']) {
+		const ct = controllers[hand];
+		if (!ct?.gamepad?.getButtonClick?.(XR_BUTTONS.TRIGGER)) continue;
+		lesson.lastHand = hand;
+		const ui = lesson.pickUi(controllers, hand);
+		if (ui === 'intro-audio') {
+			lesson.playIntroAudio();
+			continue;
+		}
+		if (ui === 'prompt-audio') {
+			lesson.playPromptAudio();
+			continue;
+		}
+		if (ui === 'quiz-audio') {
+			lesson.playQuizAudio();
+			continue;
+		}
+		lesson.dismissIntro();
+		if (lesson.video?.isOpen) {
+			lesson.aim(ct);
+			lesson.videoHover = lesson.probe().ui;
+			if (lesson.pressVideo()) continue;
+		}
+		if (lesson.pano?.isOpen) {
+			lesson.aim(ct);
+			if (lesson.probe().ui === 'pano-close') { lesson.closePano(); continue; }
+		}
 		if (lesson.done) lesson.reset();
-		else if (lesson.pickButton(controllers)) lesson.next();
+		else if (ui === 'continue' || ui === 'next') { lesson.playClip('hud:continue'); lesson.next(); }
+		else if (ui === 'back') lesson.prev();
+		else if (ui === 'play') lesson.openVideo(); // openVideo speaks the video-title clip
+		else if (ui === 'play360') { if (lesson.pano?.isOpen) lesson.closePano(); else lesson.openPano(); }
+		else if (ui === 'pass') lesson.togglePassthrough(); // speaks the passthrough clip
+		else if (ui === 'restart' || ui === 'home') lesson.askRestart(); // speaks the restart-confirm clip
+		else if (ui === 'restart-yes') { lesson.playClip('hud:yes'); lesson.confirmRestart(); }
+		else if (ui === 'restart-no') { lesson.playClip('hud:no'); lesson.hideRestartConfirm(); }
+		else if (typeof ui === 'string' && ui.startsWith('quiz-')) lesson.answerQuiz(+ui.slice(5));
 		else lesson.select(lesson.hover);
+	}
+
+	for (const hand of ['right', 'left']) {
+		const gp = controllers[hand]?.gamepad;
+		if (!gp) continue;
+		if (gp.getButtonDown?.(XR_BUTTONS.SQUEEZE)) {
+			lesson.lastHand = hand;
+			lesson.grabStart(hand, controllers, 'squeeze');
+		}
+		if (gp.getButtonUp?.(XR_BUTTONS.SQUEEZE)) lesson.grabEnd(hand, 'squeeze');
+	}
+
+	if (controllers?.left?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE) && controllers?.right?.gamepad?.getButton?.(XR_BUTTONS.SQUEEZE)) {
+		lesson._resetHold = (lesson._resetHold || 0) + delta;
+		if (lesson._resetHold >= 1.5) {
+			lesson._resetHold = 0;
+			lesson.askRestart();
+		}
+	} else {
+		lesson._resetHold = 0;
+	}
+
+	let recenterHeld = false;
+	for (const hand of ['left', 'right']) {
+		const gp = controllers[hand]?.gamepad;
+		if (!gp) continue;
+		const n = gp.gamepad?.buttons?.length || 0;
+		for (let i = 6; i < n; i++) {
+			if (gp.getButtonByIndex(i)) recenterHeld = true;
+		}
+		if (gp.getButtonByIndex(5)) recenterHeld = true;
+	}
+	if (g.renderer.xr.isPresenting && recenterHeld) {
+		lesson._recenterHold = (lesson._recenterHold || 0) + delta;
+		if (lesson._recenterHold >= 0.4 && !lesson._recentered) {
+			lesson._recentered = true;
+			lesson.recenterToGaze();
+		}
+	} else {
+		lesson._recenterHold = 0;
+		lesson._recentered = false;
 	}
 
 	if (hud) {
@@ -136,7 +232,8 @@ function onFrame(delta, _time, globals) {
 		hud.textContent = [
 			`step ${s.step}  ${s.stepId}  level=${s.level}`,
 			`explode ${s.factor}  hover=${s.hover ?? '-'}  ready=${s.ready}`,
-			`flow ${s.flow.i}/8 misses=${s.flow.misses}   find left=${s.find.left}`,
+			`mixer ${window.__anatomy?.stats?.()?.mixerTime?.toFixed?.(3) ?? '-'} / ${window.__anatomy?.stats?.()?.clipDuration ?? '-'}  grab=${s.grab ? s.grab.id : '-'}`,
+			`flow ${s.flow ? `${s.flow.i}/8 misses=${s.flow.misses}` : '-'}   find left=${s.find.left}`,
 			`draw ${s.drawCalls}  tris ${s.tris}`,
 		].join('\n');
 	}

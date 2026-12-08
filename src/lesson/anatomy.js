@@ -2,25 +2,38 @@
  * Anatomy model: loads the optimized HRA heart, joins it to the generated geometry registry,
  * and exposes the teaching verbs (explode / isolate / ghost / highlight / assemble-one-part).
  *
- * Two non-obvious rules baked in here:
+ * Three non-obvious rules baked in here:
  *  - Do NOT flatten the glTF. KHR_mesh_quantization carries dequantization scale on ancestor
  *    nodes; reparenting meshes and resetting TRS inflates them ~10x and collapses the model.
  *  - HRA ships ONE material shared by all parts, so per-part colour/highlight needs a clone.
+ *  - Exploding is HYBRID: the 9 major parts ride baked 2.5 s clips (eased multi-keyframe
+ *    positions, authored per part) on a shared AnimationMixer; the 5 papillary muscles have no
+ *    clips of their own and stay procedural, moving inside their (possibly exploded) group.
+ *    One part's "out" state is its action WEIGHT: 0 blends 100 % back to the saved rest pose,
+ *    1 is the full baked offset at the current scrub time. A group's clip is weighted 1 only
+ *    while at least one of its papillary is still out — otherwise the last-assembled muscle
+ *    would land at the group's exploded offset instead of its true home.
+ *  - The loader renames objects on name collision (node `aortic_valve` + mesh `aortic_valve`
+ *    -> the mesh becomes `aortic_valve_1`), so the registry's short name can land on the parent
+ *    NODE, not the mesh. Part matching must check both.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
-const SYS_HUE = { chamber: 0.6, valve: 0.045, support: 0.135, organ: 0.35 };
-
 export class AnatomyModel {
 	constructor(group, parts, box) {
 		this.group = group;
-		this.parts = parts; // Map id -> { mesh, spec, home, localOut, mat, assembled }
+		this.parts = parts; // Map id -> { mesh, node, spec, home, localOut, mat, outAmount, action? }
 		this.byMesh = new Map([...parts.values()].map((p) => [p.mesh.uuid, p]));
 		this.box = box;
 		this.explodeGain = 0.55;
 		this.factor = 0;
+		this.mixer = null; // built in _bindClips(); drives every baked explode clip
+		this.clipDuration = 0; // all clips share one length; scrub time is a fraction of this
+		this.groupActions = []; // [{ node, action, members }] for the papillary bundle nodes
+		this.heldPaint = new Map();
+		this.blink = null;
 	}
 
 	static async load({ url, registry }) {
@@ -37,21 +50,31 @@ export class AnatomyModel {
 		});
 
 		const parts = new Map();
-		let i = 0;
 		const inv = new THREE.Matrix4();
 		const bb = new THREE.Box3();
 		for (const mesh of meshes) {
-			const spec = byMeshName.get(mesh.name);
+			// The registry's short name may sit on the MESH (papillary) or on the parent NODE
+			// (leaf parts: the loader demoted the same-named mesh to `<name>_1`).
+			let spec = byMeshName.get(mesh.name);
+			let node = mesh;
+			if (!spec && mesh.parent && byMeshName.has(mesh.parent.name)) {
+				spec = byMeshName.get(mesh.parent.name);
+				node = mesh.parent;
+			}
 			if (!spec) continue; // registry-driven: unknown meshes stay inert
-			mesh.material = mesh.material.clone();
-			mesh.material.color.setHSL(
-				SYS_HUE[spec.system] + (i++ % 5) * 0.032,
-				0.6,
-				0.55,
-			);
-			mesh.material.roughness = 0.55;
-			mesh.material.transparent = true; // needed for ghosting; opacity stays 1
-			mesh.userData.partId = spec.id;
+				// Clone so isolate/ghost/emissive highlight can be per-part. Do NOT retint
+				// material.color — HRA already authored one albedo set; multiplying by a
+				// system HSL (chamber 0.6) is what made atria/ventricles look purple while
+				// valves (hue 0.045) stayed warm. White leaves the maps as shipped.
+				mesh.material = mesh.material.clone();
+				mesh.material.color.setHex(0xffffff);
+				if ('metalness' in mesh.material) mesh.material.metalness = 0;
+				mesh.material.side = THREE.DoubleSide;
+				mesh.material.transparent = false;
+				mesh.material.opacity = 1;
+				mesh.material.depthWrite = true;
+				mesh.material.needsUpdate = true;
+				mesh.userData.partId = spec.id;
 
 			inv.copy(mesh.parent.matrixWorld).invert();
 			const a = new THREE.Vector3(0, 0, 0).applyMatrix4(inv);
@@ -65,8 +88,12 @@ export class AnatomyModel {
 			parts.set(spec.id, {
 				id: spec.id,
 				mesh,
+				node, // what actually explodes (the mesh itself for the papillary)
 				spec,
 				home: mesh.position.clone(),
+				// Captured for every part up front rather than lazily on first grab: a reset has
+				// to restore a pose it was never told was going to change.
+				homeQuat: mesh.quaternion.clone(),
 				centerLocal,
 				localOut: b.sub(a), // keeps the parent's scale; do not normalise
 				mat: mesh.material,
@@ -76,7 +103,58 @@ export class AnatomyModel {
 		}
 
 		const box = new THREE.Box3().setFromObject(root);
-		return new AnatomyModel(root, parts, box);
+		const model = new AnatomyModel(root, parts, box);
+		model._bindClips(gltf.animations);
+		return model;
+	}
+
+	/**
+	 * Wire the baked explode clips into the mixer.
+	 *
+	 * Each clip targets exactly one node: either a leaf part's anchor node (9) or a papillary
+	 * bundle node (2). Node identity comes from the binding's resolved node — NOT the clip
+	 * name (GLTFLoader sanitizes names: dots dropped, `_1` demotions, so string matching lies).
+	 *
+	 * Actions stay permanently active and are scrubbed by mixer.setTime() in apply(): at weight
+	 * 0 the PropertyMixer blends 100 % to the saved original (rest) state, which is what makes
+	 * assemble() a true snap-home. LoopOnce + clampWhenFinished keep a scrub past the end safe.
+	 */
+	_bindClips(animations) {
+		if (!animations.length) return;
+		this.mixer = new THREE.AnimationMixer(this.group);
+		this.clipDuration = Math.max(...animations.map((c) => c.duration));
+		for (const clip of animations) {
+			const action = this.mixer.clipAction(clip);
+			action.setLoop(THREE.LoopOnce, 1);
+			action.clampWhenFinished = true;
+			action.play();
+			// three r16x keeps the resolved bindings private (`_propertyBindings`), but
+			// play() -> mixer._activateAction() -> _bindAction() fills them synchronously.
+			// binding.NODE is the clip's resolved target node (set by findNode at
+			// construction); binding.rootNode is the mixer root — NOT the target.
+			// Fallback: track-name path (single-segment names in this GLB).
+			const pb = action._propertyBindings;
+			const node = (pb && pb[0] && pb[0].binding && pb[0].binding.node) ||
+				(clip.tracks[0] && this.group.getObjectByName(clip.tracks[0].name.split('.')[0]));
+			if (!node) continue;
+			let claimed = false;
+			for (const p of this.parts.values()) {
+				if (p.node === node) {
+					p.action = action;
+					claimed = true;
+				}
+			}
+			if (!claimed) {
+				// A bundle node: the clip targets a group whose meshes are the parts inside it.
+				const isDescendant = (obj, anc) => {
+					let n = obj.parent;
+					while (n) { if (n === anc) return true; n = n.parent; }
+					return false;
+				};
+				const members = [...this.parts.values()].filter((p) => isDescendant(p.mesh, node));
+				if (members.length) this.groupActions.push({ node, action, members });
+			}
+		}
 	}
 
 	/** Place the model on a tabletop relative to the player, so it works seated and standing.
@@ -136,12 +214,167 @@ export class AnatomyModel {
 		return o;
 	}
 
-	/** One scalar drives every part; per-part `outAmount` lets the reassembly task snap parts in. */
+	/**
+	 * Every visual state is a function of { factor, per-part outAmount, per-part look };
+	 * recompute wholesale, nothing accumulates.
+	 *
+	 * Hybrid explode: the 9 leaf parts and the 2 papillary groups ride baked clips. A part's
+	 * outAmount becomes its action WEIGHT — 0 blends 100 % back to the saved rest pose (which
+	 * is why assemble() snaps home exactly), 1 is the full baked offset at the scrub time —
+	 * and the shared factor scrubs the clips' time. The clips carry the artist's eased per-part
+	 * offsets, so the procedural spread math below only runs for the 5 papillary muscles, which
+	 * have no clips of their own (they move inside their group's, possibly exploded, frame).
+	 */
 	apply() {
+		const f = THREE.MathUtils.clamp(this.factor, 0, 1);
 		for (const p of this.parts.values()) {
-			const f = this.factor * p.outAmount;
-			p.mesh.position.copy(p.home).addScaledVector(p.localOut, p.spec.spread * f * this.explodeGain);
+			if (!p.action) continue;
+			p.action.enabled = !p.held;
+			p.action.setEffectiveWeight(p.outAmount);
 		}
+		// A group's clip is a no-op once every muscle in it is home — otherwise the last
+		// assembled papillary would land at the group's exploded offset, not its true seat.
+		for (const g of this.groupActions) {
+			const anyOut = g.members.some((m) => m.outAmount > 0);
+			g.action.setEffectiveWeight(anyOut ? 1 : 0);
+		}
+		if (this.mixer) {
+			// A LoopOnce action that ever reached the clip end gets PAUSED (clampWhenFinished),
+			// and a paused action zero-scales its delta — every later setTime would then read
+			// t=0 and the parts would collapse to rest while the factor says "out". Unpause
+			// before each scrub; time is always set explicitly below, so real-time advance is
+			// never mixed in.
+			for (const p of this.parts.values()) if (p.action) p.action.paused = false;
+			for (const g of this.groupActions) g.action.paused = false;
+			// explodeGain 1 + factor 1 scrubs to clipDuration, which is the last baked keyframe
+			// (all 11 clips end at t=2.5 with a key on that frame). A gain below 1 used to stop
+			// the playhead early (~27% of the clip) so the tail frames never ran.
+			this.mixer.setTime(Math.min(f * this.explodeGain, 1) * this.clipDuration);
+		}
+		for (const p of this.parts.values()) {
+			// While the controller owns a part, it owns the mesh pose outright — otherwise an
+			// explode tween running during a grab would drag the part out of the hand.
+			if (p.held) continue;
+			if (p.action) {
+				// Mixer writes the NODE; mesh offset is the student's grab displacement.
+				p.mesh.position.copy(p.home);
+				if (p.moved) p.mesh.position.add(p.moved);
+			} else {
+				const k = f * p.outAmount * this.explodeGain;
+				p.mesh.position.copy(p.home).addScaledVector(p.localOut, p.spec.spread * k);
+				if (p.moved) p.mesh.position.add(p.moved);
+			}
+			if (!p.turned && p.homeQuat) p.mesh.quaternion.copy(p.homeQuat);
+		}
+	}
+
+	/** Where a part's mesh sits for the current explode, before any manual displacement. */
+	basePos(p, target) {
+		if (p.action) return target.copy(p.home);
+		const f = THREE.MathUtils.clamp(this.factor, 0, 1) * p.outAmount;
+		return target.copy(p.home).addScaledVector(p.localOut, p.spec.spread * f * this.explodeGain);
+	}
+
+	/**
+	 * Take hold of a part. Returns its current world pose so the caller can record the
+	 * offset to the hand and move it from where it already is: snapping the part's origin
+	 * onto the controller would make every grab jump.
+	 */
+	beginGrab(id) {
+		const p = this.parts.get(id);
+		if (!p) return null;
+		p.held = true;
+		p.snapFrom = null;
+		p.snapWait = 0;
+		if (p.action) p.action.enabled = false;
+		return {
+			pos: p.mesh.getWorldPosition(new THREE.Vector3()),
+			quat: p.mesh.getWorldQuaternion(new THREE.Quaternion()),
+		};
+	}
+
+	/**
+	 * Drive a held part to a world pose. Convert through the mesh's OWN parent, not the
+	 * model group: quantized glTF puts scale on ancestor nodes.
+	 */
+	setGrabWorld(id, worldPos, worldQuat) {
+		const p = this.parts.get(id);
+		if (!p || !p.held) return false;
+		const parent = p.mesh.parent;
+		const local = parent.worldToLocal(worldPos.clone());
+		p.mesh.position.copy(local);
+		p.moved = local.clone().sub(this.basePos(p, new THREE.Vector3()));
+		if (worldQuat) {
+			const inv = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+			p.mesh.quaternion.copy(inv.multiply(worldQuat));
+			p.turned = true;
+		}
+		return true;
+	}
+
+	endGrab(id) {
+		const p = this.parts.get(id);
+		if (!p) return false;
+		p.held = false;
+		if (p.action) p.action.enabled = true;
+		return true;
+	}
+
+	/**
+	 * Send every part back to its authored pose. Unconditional: a classroom reset between
+	 * students has to be exact whether or not the grab bookkeeping kept up.
+	 */
+	returnMoved() {
+		let n = 0;
+		for (const p of this.parts.values()) {
+			if (p.moved || p.turned || p.held) n += 1;
+			p.moved = null;
+			p.turned = false;
+			p.held = false;
+			p.snapFrom = null;
+			p.snapWait = 0;
+			if (p.action) p.action.enabled = true;
+			if (p.homeQuat) p.mesh.quaternion.copy(p.homeQuat);
+		}
+		this.apply();
+		return n;
+	}
+
+	/** After a grab on step 5: wait, then ease the part home. */
+	scheduleSnap(id, wait = 5, dur = 1.8) {
+		const p = this.parts.get(id);
+		if (!p) return false;
+		p.snapWait = wait;
+		p.snapDur = dur;
+		p.snapT = 0;
+		p.snapFrom = (p.moved || new THREE.Vector3()).clone();
+		p.snapFromQuat = p.mesh.quaternion.clone();
+		return true;
+	}
+
+	tickSnaps(dt) {
+		let dirty = false;
+		for (const p of this.parts.values()) {
+			if (p.held || !p.snapFrom) continue;
+			if (p.snapWait > 0) {
+				p.snapWait -= dt;
+				continue;
+			}
+			p.snapT += dt;
+			const k = Math.min(1, p.snapT / (p.snapDur || 1.8));
+			const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+			p.moved = p.snapFrom.clone().multiplyScalar(1 - e);
+			if (p.homeQuat && p.snapFromQuat) p.mesh.quaternion.slerpQuaternions(p.snapFromQuat, p.homeQuat, e);
+			p.turned = true;
+			dirty = true;
+			if (k >= 1) {
+				p.moved = null;
+				p.turned = false;
+				p.snapFrom = null;
+				if (p.homeQuat) p.mesh.quaternion.copy(p.homeQuat);
+			}
+		}
+		if (dirty) this.apply();
 	}
 
 	setFactor(f) {
@@ -161,6 +394,9 @@ export class AnatomyModel {
 		const p = this.parts.get(id);
 		if (!p) return false;
 		p.outAmount = 0;
+		p.moved = null;
+		p.turned = false;
+		if (p.homeQuat) p.mesh.quaternion.copy(p.homeQuat);
 		this.apply();
 		return true;
 	}
@@ -170,17 +406,63 @@ export class AnatomyModel {
 	}
 
 	highlight(id, on) {
+		if (this.heldPaint.has(id)) return;
 		const p = this.parts.get(id);
 		if (!p) return;
 		p.mat.emissive.setHex(on ? 0x1d3f66 : 0x000000);
 	}
 
-	/** Green/red answer feedback without changing the anatomical colour. */
-	flash(id, colorHex) {
+	/** Keep a circuit or answer colour on this part until clearLook. Emissive only. */
+	markPaint(id, hex) {
 		const p = this.parts.get(id);
 		if (!p) return;
-		p.mat.emissive.setHex(colorHex);
-		setTimeout(() => this.highlight(id, false), 700);
+		this.heldPaint.set(id, hex);
+		if (this.blink?.id === id) this.blink = null;
+		p.mat.emissive.setHex(hex);
+	}
+
+	markGreen(id) {
+		this.markPaint(id, 0x2f8f4f);
+	}
+
+	blinkRed(id) {
+		if (this.heldPaint.has(id)) return;
+		const p = this.parts.get(id);
+		if (!p) return;
+		this.blink = { id, t: 0, dur: 0.9, period: 0.12 };
+		p.mat.emissive.setHex(0xa33a2a);
+	}
+
+	tickMarks(dt) {
+		if (this.blink) {
+			this.blink.t += dt;
+			const p = this.parts.get(this.blink.id);
+			const on = Math.floor(this.blink.t / this.blink.period) % 2 === 0;
+			if (p && !this.heldPaint.has(this.blink.id)) p.mat.emissive.setHex(on ? 0xa33a2a : 0x000000);
+			if (this.blink.t >= this.blink.dur) {
+				if (p && !this.heldPaint.has(this.blink.id)) p.mat.emissive.setHex(0x000000);
+				this.blink = null;
+			}
+		}
+		for (const [id, hex] of this.heldPaint) {
+			const p = this.parts.get(id);
+			if (p) p.mat.emissive.setHex(hex);
+		}
+	}
+
+	clearMarks() {
+		this.blink = null;
+		for (const id of this.heldPaint.keys()) {
+			const p = this.parts.get(id);
+			if (p) p.mat.emissive.setHex(0x000000);
+		}
+		this.heldPaint.clear();
+	}
+
+	/** Green/red answer feedback without changing the anatomical colour. */
+	flash(id, colorHex) {
+		if (colorHex === 0x2f8f4f) this.markGreen(id);
+		else this.blinkRed(id);
 	}
 
 	/** Show only `ids`; everything else becomes a faint silhouette (keeps spatial context). */
@@ -188,8 +470,10 @@ export class AnatomyModel {
 		const keep = new Set(ids);
 		for (const [id, p] of this.parts) {
 			const on = keep.has(id);
-			p.mat.opacity = on ? 1 : contextOpacity;
-			p.mat.depthWrite = on;
+				p.mat.transparent = !on;
+				p.mat.opacity = on ? 1 : contextOpacity;
+				p.mat.depthWrite = on;
+				p.mat.needsUpdate = true;
 		}
 	}
 
@@ -197,18 +481,49 @@ export class AnatomyModel {
 		for (const id of ids) {
 			const p = this.parts.get(id);
 			if (p) {
+				p.mat.transparent = true;
 				p.mat.opacity = opacity;
 				p.mat.depthWrite = false;
+				p.mat.needsUpdate = true;
 			}
 		}
 	}
 
 	clearLook() {
+		this.clearMarks();
 		for (const p of this.parts.values()) {
+			p.mat.side = THREE.DoubleSide;
+			p.mat.transparent = false;
 			p.mat.opacity = 1;
 			p.mat.depthWrite = true;
+			p.mat.depthTest = true;
 			p.mat.emissive.setHex(0x000000);
+			p.mat.needsUpdate = true;
 		}
+	}
+
+	/** 0 = all parts hidden, 1 = solid. Intro splash uses this; never tint albedo. */
+	setReveal(k) {
+		const t = Math.max(0, Math.min(1, k));
+		this.reveal = t;
+		this.group.visible = t > 0.02;
+		for (const p of this.parts.values()) {
+			if (t >= 0.98) {
+				p.mat.transparent = false;
+				p.mat.opacity = 1;
+				p.mat.depthWrite = true;
+			} else {
+				p.mat.transparent = true;
+				p.mat.opacity = t;
+				p.mat.depthWrite = t > 0.55;
+			}
+			p.mat.needsUpdate = true;
+		}
+	}
+
+	/** Step 4: every part is solid. Ghosting leftover from isolate/reveal would stay see-through. */
+	forceOpaque() {
+		this.clearLook();
 	}
 
 	/**
@@ -293,12 +608,130 @@ export class AnatomyModel {
 		return Math.max(...p.spec.size) * 0.5 * this.group.scale.x;
 	}
 
+	/** Translucent rest-pose shell for s5 place-on-silhouette. Built at factor 0, then explode restored. */
+	showAssembleGhost() {
+		this.hideAssembleGhost();
+		const savedF = this.factor;
+		const savedOut = [...this.parts.values()].map((p) => p.outAmount);
+		this.factor = 0;
+		for (const p of this.parts.values()) p.outAmount = 0;
+		this.apply();
+		this.group.updateMatrixWorld(true);
+		const mat = new THREE.MeshBasicMaterial({
+			color: 0x3ec8f0,
+			transparent: true,
+			opacity: 0.38,
+			depthWrite: false,
+			side: THREE.DoubleSide,
+		});
+		const g = new THREE.Group();
+		g.name = 'assembleGhost';
+		const inv = this.group.matrixWorld.clone().invert();
+		for (const p of this.parts.values()) {
+			const m = new THREE.Mesh(p.mesh.geometry, mat);
+			m.raycast = () => {};
+			const local = inv.clone().multiply(p.mesh.matrixWorld);
+			local.decompose(m.position, m.quaternion, m.scale);
+			g.add(m);
+			p.restCenterLocal = this.group.worldToLocal(p.mesh.localToWorld(p.centerLocal.clone()));
+		}
+		this.ghostGroup = g;
+		this.group.add(g);
+		this.factor = savedF;
+		let i = 0;
+		for (const p of this.parts.values()) p.outAmount = savedOut[i++];
+		this.apply();
+	}
+
+	hideAssembleGhost() {
+		this.stopOrbit();
+		if (!this.ghostGroup) return;
+		const mat = this.ghostGroup.children[0]?.material;
+		this.group.remove(this.ghostGroup);
+		if (mat) mat.dispose();
+		this.ghostGroup = null;
+	}
+
+	/**
+	 * Park unseated core parts on a slow ring around the rest-pose ghost.
+	 * Detail parts stay hidden so they do not sit on the silhouette.
+	 */
+	beginOrbit(ids) {
+		this._orbitIds = (ids || []).filter((id) => this.parts.has(id));
+		this._orbitT = 0;
+		this.factor = 0;
+		const core = new Set(this._orbitIds);
+		for (const [id, p] of this.parts) {
+			if (core.has(id)) {
+				p.outAmount = 1;
+				p.mesh.visible = true;
+			} else {
+				p.outAmount = 0;
+				p.moved = null;
+				p.mesh.visible = false;
+			}
+		}
+		this.apply();
+		this.tickOrbit(0);
+	}
+
+	stopOrbit() {
+		this._orbitIds = null;
+		for (const p of this.parts.values()) p.mesh.visible = true;
+	}
+
+	tickOrbit(dt) {
+		if (!this._orbitIds || !this.ghostGroup) return;
+		this._orbitT += dt;
+		const flying = this._orbitIds.filter((id) => {
+			const p = this.parts.get(id);
+			return p && p.outAmount !== 0 && !p.held;
+		});
+		if (!flying.length) return;
+		const box = new THREE.Box3().setFromObject(this.ghostGroup);
+		const c = box.getCenter(new THREE.Vector3());
+		const size = box.getSize(new THREE.Vector3());
+		const R = Math.max(size.x, size.z) * 0.5 + 0.2;
+		const n = flying.length;
+		const tmp = new THREE.Vector3();
+		flying.forEach((id, i) => {
+			const p = this.parts.get(id);
+			const ang = this._orbitT * 0.45 + (i / n) * Math.PI * 2;
+			const world = new THREE.Vector3(
+				c.x + Math.cos(ang) * R,
+				c.y + 0.03 * Math.sin(ang * 2 + i),
+				c.z + Math.sin(ang) * R,
+			);
+			const parent = p.mesh.parent;
+			const local = parent.worldToLocal(world);
+			p.moved = local.clone().sub(this.basePos(p, tmp));
+			p.mesh.position.copy(local);
+		});
+	}
+
+	/** True if the live part is close enough to its rest seat to snap in. */
+	nearHome(id) {
+		const p = this.parts.get(id);
+		if (!p?.restCenterLocal) return false;
+		const now = p.mesh.localToWorld(p.centerLocal.clone());
+		const home = this.group.localToWorld(p.restCenterLocal.clone());
+		const r = this.radius(id);
+		return now.distanceTo(home) <= Math.max(0.06, r * 1.6);
+	}
+
+	coreSeated(ids) {
+		return ids.filter((id) => this.parts.get(id)?.outAmount === 0).length;
+	}
+
 	stats() {
 		return {
 			parts: this.parts.size,
 			ids: [...this.parts.keys()],
 			materials: new Set([...this.parts.values()].map((p) => p.mat.uuid)).size,
 			factor: this.factor,
+			explodeGain: this.explodeGain,
+			clipDuration: this.clipDuration,
+			mixerTime: this.mixer ? this.mixer.time : 0,
 		};
 	}
 }
