@@ -148,11 +148,15 @@ function onFrame(delta, _time, globals) {
 
 	const introLocked = lesson.introLocked();
 	for (const hand of ['right', 'left']) {
-		if (introLocked) break;
 		const ct = controllers[hand];
 		if (!ct?.gamepad?.getButtonClick?.(XR_BUTTONS.TRIGGER)) continue;
 		lesson.lastHand = hand;
 		const ui = lesson.pickUi(controllers, hand);
+		if (ui === 'intro-start') {
+			lesson.pressStart();
+			continue;
+		}
+		if (introLocked) continue;
 		if (ui === 'intro-audio') {
 			lesson.playIntroAudio();
 			continue;

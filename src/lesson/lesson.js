@@ -711,6 +711,23 @@ export class Lesson {
 		this.introText.material.depthWrite = false;
 		this.introText.renderOrder = 42;
 		this.intro.add(this.introText);
+		this.startBtn = makeButton({
+			label: 'Start',
+			width: 0.2,
+			height: 0.052,
+			fontSize: 0.022,
+			hitScale: 1.35,
+			fill: UI.ink,
+			rim: UI.gold,
+		});
+		// Sit just under the three instruction lines. The words stay centered on the group.
+		this.startBtn.position.set(0, -0.105, 0.02);
+		for (const mesh of [this.startBtn.userData.plate, this.startBtn.userData.rim]) {
+			if (mesh?.material) mesh.material.side = THREE.DoubleSide;
+		}
+		this.intro.add(this.startBtn);
+		this._startReady = false;
+		this.paintStartButton(false);
 		this.introSpeaker = this.buildSpeakerIcon();
 		this.introSpeaker.position.set(-0.3, 0, 0.02);
 		this.introSpeaker.visible = false;
@@ -730,6 +747,7 @@ export class Lesson {
 		this._heartFade = null;
 		this._introInDone = false;
 		this._introOutArmed = false;
+		this._startReady = false;
 		if (this.intro) this.intro.visible = false;
 		this.stopLessonAudio();
 		this.enterStep(i);
@@ -751,6 +769,8 @@ export class Lesson {
 		this._introOutArmed = false;
 		this._introHeard = false;
 		this._introReady = false;
+		this._startReady = false;
+		this.paintStartButton(false);
 		this._heartFade = null;
 		if (this.model) this.model.setReveal(0);
 		// Only the instruction words while that clip speaks. Menu and heart come in after.
@@ -767,11 +787,44 @@ export class Lesson {
 		return !!(this._awaitIntro || this._heartFade);
 	}
 
-	dismissIntro() {
-		if (!this.intro?.visible && !this._awaitIntro) return;
-		if (this.introAudioBusy()) return;
+	/** Dim while the instruction clip is still speaking. Bright, and pressable, once it ends. */
+	paintStartButton(ready) {
+		const btn = this.startBtn;
+		if (!btn) return;
+		const fade = this.introText?.fillOpacity ?? 1;
+		const plate = btn.userData.plate;
+		const rim = btn.userData.rim;
+		const cap = btn.userData.caption;
+		if (plate?.material) plate.material.opacity = (ready ? 0.94 : 0.22) * fade;
+		if (rim?.material) {
+			rim.material.color.setHex(ready ? UI.gold : UI.goldDim);
+			rim.material.opacity = (ready ? 1 : 0.28) * fade;
+		}
+		if (cap) {
+			cap.fillOpacity = (ready ? 1 : 0.32) * fade;
+			cap.color = ready ? 0xffffff : 0x8a8172;
+		}
+	}
+
+	armStartReady() {
+		if (this._startReady || this._introOutArmed) return;
+		this._startReady = true;
+		this.paintStartButton(true);
+	}
+
+	/** Start is the only control on the instruction screen, and only after the clip finishes. */
+	pressStart() {
+		if (!this._startReady) return false;
+		if (!this.intro?.visible && !this._awaitIntro) return false;
 		this.stopLessonAudio();
 		this.armIntroOut();
+		return true;
+	}
+
+	dismissIntro() {
+		if (!this.intro?.visible && !this._awaitIntro) return;
+		if (this.introAudioBusy() || !this._startReady) return;
+		this.pressStart();
 	}
 
 	/** True while the start instructions are still loading or still speaking. */
@@ -839,6 +892,7 @@ export class Lesson {
 			const k = Math.min(1, this._introFade.t / this._introFade.dur);
 			const v = this._introFade.from + (this._introFade.to - this._introFade.from) * k;
 			if (this.introText) this.introText.fillOpacity = v;
+			this.paintStartButton(this._startReady);
 			if (this.intro) this.intro.visible = v > 0.02 || this._introFade.to === 1;
 			if (k >= 1) {
 				const out = this._introFade.to === 0;
@@ -862,16 +916,16 @@ export class Lesson {
 		if (!this._introInDone || this._introOutArmed) return;
 		const el = this.clips?.el;
 		const playing = !!(el && !el.paused && !el.ended && el.currentTime > 0.05);
-		if (playing) this._introHeard = true;
+		if (playing || el?.ended) this._introHeard = true;
 		this.introTimer += dt;
-		// Stay on the instructions until the spoken clip finishes, then open the lesson.
+		// The clip only unlocks Start. The heart stays hidden until that button is pressed.
 		if (!this._introReady) return;
 		if (!this.introClip?.length) {
-			if (this.introTimer > 2) this.armIntroOut();
+			if (this.introTimer > 2) this.armStartReady();
 			return;
 		}
-		if (this._introHeard && !playing) this.armIntroOut();
-		else if (!this._introHeard && this.introTimer > 8) this.armIntroOut();
+		if (this._introHeard && !playing) this.armStartReady();
+		else if (!this._introHeard && this.introTimer > 8) this.armStartReady();
 	}
 
 	setCardFade(k) {
@@ -2409,6 +2463,8 @@ export class Lesson {
 	}
 
 	uiFromRay() {
+		if (this._startReady && onScreen(this.startBtn) && this.ray.intersectObject(btnHit(this.startBtn), false).length)
+			return 'intro-start';
 		if (this.introLocked()) return null;
 		if (onScreen(this.introSpeaker) && this.ray.intersectObject(this.introSpeaker.userData.hit, false).length)
 			return 'intro-audio';
@@ -2438,6 +2494,10 @@ export class Lesson {
 
 	/** Hit under the current this.ray: UI plate, video control, or anatomy part. */
 	probe() {
+		if (this._startReady && onScreen(this.startBtn)) {
+			const hit = this.ray.intersectObject(btnHit(this.startBtn), false)[0];
+			if (hit) return { dist: hit.distance, ui: 'intro-start', partId: null };
+		}
 		if (this.introLocked()) return { dist: null, ui: null, partId: null };
 		if (this.video?.isOpen) {
 			const close = this.video.pickClose(this.ray);
@@ -2594,6 +2654,7 @@ export class Lesson {
 			if (this.intro) this.intro.visible = false;
 		} else {
 			this.tickIntro(dt);
+			if (this._awaitIntro || this.intro?.visible) this.paintStartButton(!!this._startReady);
 			if (!this.quiz) this.tickCardFade(dt);
 		}
 		this.tickContinueFade(dt);
@@ -2642,6 +2703,7 @@ export class Lesson {
 			this.hoverPart(this.grab ? this.grab.id : hit.partId ?? null);
 		}
 		this.hoverQuizChoice(this.quiz ? hit.ui : null);
+		if (this.startBtn) this.startBtn.scale.setScalar(hit.ui === 'intro-start' ? 1.06 : 1);
 		this.updatePointers(controllers, ct, hitDist, perHand);
 		this.updateGrab(controllers);
 
