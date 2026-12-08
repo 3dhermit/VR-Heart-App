@@ -227,7 +227,7 @@
         "ghost": [
           "UBERON:0002080"
         ],
-        "explode": 0.25,
+        "explode": 1,
         "hoverNames": true,
         "quiz": 1
       },

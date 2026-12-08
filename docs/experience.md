@@ -29,7 +29,7 @@ Next opens **Quiz 1**.
 
 ## Step 3 — Two pumps, not one
 
-The left ventricle is isolated. The right ventricle is faded beside it so the walls can be compared.
+The heart opens all the way. The left ventricle stays solid and the right ventricle is faded beside it so the walls can be compared.
 
 - Grades 9–12: “Isolate the left ventricle, then the right. Compare their wall thickness. Why would the body's supply need a thicker wall than the lungs' supply?”
 - Grades 6–8: “Look at the big pumping room on each side. One wall is thicker. Why would that one need to push harder?”

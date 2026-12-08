@@ -20,7 +20,7 @@ import {
 	vocabStems,
 	waypointStems,
 } from './audio.js';
-import { Panel, UI, btnHit, icon360, iconChevron, iconHome, iconPass, iconPlay, iconRestart, liftText, makeButton, makeIconButton, makeLabel, makeLeaderLine, makeText, setButtonLabel, updateLeaderLine } from './text.js';
+import { Panel, UI, btnHit, icon360, iconChevron, iconHome, iconPass, iconPlay, iconRestart, liftText, makeButton, makeIconButton, makeLabel, makeLeaderLine, makeText, measureText, setButtonLabel, updateLeaderLine } from './text.js';
 import { loadLessonScript, scriptJoin } from './script.js';
 import { Video360 } from './video360.js';
 import { VideoScreen } from './video.js';
@@ -47,11 +47,11 @@ const QUIZ_HIGHLIGHT = [
 
 function makeCanvasCaption(width, height) {
 	const canvas = document.createElement('canvas');
-	canvas.width = 1024;
-	canvas.height = 256;
+	canvas.width = 1400;
+	canvas.height = 360;
 	const tex = new THREE.CanvasTexture(canvas);
 	const mesh = new THREE.Mesh(
-		new THREE.PlaneGeometry(width, height * 0.82),
+		new THREE.PlaneGeometry(width, height * 0.9),
 		new THREE.MeshBasicMaterial({
 			map: tex,
 			transparent: true,
@@ -76,11 +76,11 @@ function paintCaption(mesh, text) {
 	ctx.clearRect(0, 0, W, H);
 	ctx.fillStyle = '#ffffff';
 	ctx.strokeStyle = '#000000';
-	ctx.lineWidth = 8;
-	ctx.font = '700 56px sans-serif';
+	ctx.lineWidth = 10;
+	ctx.font = '700 96px sans-serif';
 	ctx.textAlign = 'center';
 	ctx.textBaseline = 'middle';
-	const max = W - 64;
+	const max = W - 48;
 	const words = String(text).split(' ');
 	const lines = [];
 	let line = '';
@@ -92,7 +92,7 @@ function paintCaption(mesh, text) {
 		} else line = trial;
 	}
 	if (line) lines.push(line);
-	const lh = 64;
+	const lh = 108;
 	const y0 = H / 2 - ((lines.length - 1) * lh) / 2;
 	lines.forEach((ln, i) => {
 		const x = W / 2;
@@ -432,13 +432,13 @@ export class Lesson {
 	/**
 	 * Quiz card lives in player space, parked to the left of the exploded right atrium.
 	 * Not camera-parented — that glued it to the gaze and covered the HUD. Type is sized for
-	 * Quest 2 (~18.5 px/deg): heading 42 px, body 30 px, answers 28 px.
+	 * Quest 2 (~18.5 px/deg): heading and question stay large; the four choices are larger still.
 	 */
 	buildQuizHud() {
 		const dist = 0.8;
 		const px = (pxSize) => dist * Math.tan(((pxSize / 18.5) * Math.PI) / 180);
 		this.quizDist = dist;
-		this.quizCardW = 0.46;
+		this.quizCardW = 0.54;
 		this.quizHud = new THREE.Group();
 		this.quizHud.visible = false;
 		this.stage.add(this.quizHud);
@@ -470,7 +470,7 @@ export class Lesson {
 		this.quizTitle.outlineWidth = px(56) * 0.22;
 		this.quizTitle.outlineOpacity = 1;
 		this.quizBody = makeText({
-			fontSize: px(30),
+			fontSize: px(36),
 			maxWidth: cardW - 0.04,
 			anchorX: 'center',
 			anchorY: 'top',
@@ -491,7 +491,7 @@ export class Lesson {
 		this.quizBtns = [];
 		// 2×2 Awake-style grid to the right of the heart. Canvas captions wrap on the plate.
 		this.quizBtnW = (cardW - 0.028) / 2;
-		this.quizBtnH = 0.072;
+		this.quizBtnH = 0.108;
 		this.quizBtnGap = 0.012;
 		const bw = this.quizBtnW;
 		const bh = this.quizBtnH;
@@ -1599,7 +1599,10 @@ export class Lesson {
 		this.quizTitle.text = title;
 		this.quizTitle.sync(() => this.liftQuizText());
 		this.quizBody.text = item.q;
-		this.quizBody.sync(() => this.liftQuizText());
+		this.quizBody.sync(() => {
+			this.liftQuizText();
+			this.placeQuizBtns();
+		});
 		this.liftQuizText();
 		this.placeQuizBtns();
 		item.choices.forEach((c, i) => {
@@ -1627,11 +1630,13 @@ export class Lesson {
 		const bw = this.quizBtnW || 0.21;
 		const bh = this.quizBtnH || 0.072;
 		const gap = this.quizBtnGap || 0.012;
+		const qh = measureText(this.quizBody)?.height || 0.1;
+		const top = (this.quizBody?.position.y ?? 0.12) - qh - 0.02;
 		this.quizBtns.forEach((b, i) => {
 			const col = i % 2;
 			const row = Math.floor(i / 2);
 			const x = (col === 0 ? -1 : 1) * (bw / 2 + gap / 2);
-			const y = -0.055 - row * (bh + gap);
+			const y = top - bh / 2 - row * (bh + gap);
 			b.position.set(x, y, 0.04);
 			b.userData.locked = null;
 		});
@@ -1694,12 +1699,15 @@ export class Lesson {
 		this.keepQuizOffHead();
 		const heart = box.clone();
 		heart.expandByScalar(0.04);
-		for (let n = 0; n < 14; n++) {
+		for (let n = 0; n < 8; n++) {
 			this.quizHud.updateWorldMatrix(true, true);
 			const qbox = new THREE.Box3().setFromObject(this.quizHud);
-			if (!qbox.intersectsBox(heart)) break;
+			const mid = (qbox.max.y + qbox.min.y) / 2;
 			const world = this.quizHud.getWorldPosition(new THREE.Vector3());
-			world.y += 0.03;
+			const dy = eye.y - 0.04 - mid;
+			if (Math.abs(dy) < 0.01 && !qbox.intersectsBox(heart)) break;
+			if (Math.abs(dy) >= 0.01) world.y += dy;
+			if (qbox.intersectsBox(heart)) world.addScaledVector(toward, 0.06);
 			this.stage.worldToLocal(world);
 			this.quizHud.position.copy(world);
 		}
