@@ -662,6 +662,7 @@ export class Lesson {
 
 	async bindIntroClip() {
 		this.introClip = await this.clips.locate(introStems());
+		this._introReady = true;
 		if (this.introSpeaker) this.introSpeaker.visible = this.introClip.length > 0;
 		this.tryPlayIntroAudio();
 	}
@@ -737,9 +738,11 @@ export class Lesson {
 		this._introInDone = false;
 		this._introOutArmed = false;
 		this._introHeard = false;
+		this._introReady = false;
 		this._heartFade = null;
 		if (this.model) this.model.setReveal(0);
-		this.setHudFade(0);
+		// The round menu stays up through the spoken instructions. The heart comes in after.
+		this.setHudFade(1);
 		if (this.intro) this.intro.visible = true;
 		if (this.introText) this.introText.fillOpacity = 0;
 		this._introFade = { from: 0, to: 1, t: 0, dur: 0.55 };
@@ -748,9 +751,26 @@ export class Lesson {
 
 	dismissIntro() {
 		if (!this.intro?.visible && !this._awaitIntro) return;
+		if (this.introAudioBusy()) return;
 		this.stopLessonAudio();
+		this.armIntroOut();
+	}
+
+	/** True while the start instructions are still loading or still speaking. */
+	introAudioBusy() {
+		if (!(this._awaitIntro || this.intro?.visible)) return false;
+		if (!this._introReady) return true;
+		if (!this.introClip?.length) return false;
+		const el = this.clips?.el;
+		if (!el) return true;
+		if (!el.paused && !el.ended) return true;
+		return !this._introHeard;
+	}
+
+	armIntroOut() {
+		if (this._introOutArmed) return;
 		this._introOutArmed = true;
-		this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.35 };
+		this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.5 };
 	}
 
 	setHudFade(k) {
@@ -779,7 +799,7 @@ export class Lesson {
 		const e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
 		const v = this._heartFade.from + (this._heartFade.to - this._heartFade.from) * e;
 		this.model.setReveal(v);
-		this.setHudFade(v);
+		this.setHudFade(1);
 		if (k >= 1) this._heartFade = null;
 	}
 
@@ -802,7 +822,7 @@ export class Lesson {
 				if (out) {
 					if (this.intro) this.intro.visible = false;
 					this._awaitIntro = false;
-					this.setHudFade(0);
+					this.setHudFade(1);
 					this.beginHeartFade();
 					this.beginCardFade();
 				} else {
@@ -813,13 +833,18 @@ export class Lesson {
 			return;
 		}
 		if (!this._introInDone || this._introOutArmed) return;
-		const playing = !!(this.clips?.el && !this.clips.el.paused && this.clips.el.currentTime > 0);
+		const el = this.clips?.el;
+		const playing = !!(el && !el.paused && !el.ended && el.currentTime > 0.05);
 		if (playing) this._introHeard = true;
 		this.introTimer += dt;
-		if ((this._introHeard && this.introTimer > 0.4) || this.introTimer > 1.5) {
-			this._introOutArmed = true;
-			this._introFade = { from: this.introText?.fillOpacity ?? 1, to: 0, t: 0, dur: 0.5 };
+		// Stay on the instructions until the spoken clip finishes, then open the lesson.
+		if (!this._introReady) return;
+		if (!this.introClip?.length) {
+			if (this.introTimer > 2) this.armIntroOut();
+			return;
 		}
+		if (this._introHeard && !playing) this.armIntroOut();
+		else if (!this._introHeard && this.introTimer > 8) this.armIntroOut();
 	}
 
 	setCardFade(k) {
