@@ -944,6 +944,12 @@ export class Lesson {
 			out.y = 0;
 			if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
 			out.normalize();
+			// Keep the name on the reader's side of the heart. An outward offset from a
+			// posterior anchor points away from the camera and hides the callout.
+			const eye = this.camera.getWorldPosition(new THREE.Vector3());
+			const toEye = eye.sub(mid);
+			toEye.y = 0;
+			if (toEye.lengthSq() > 1e-6 && out.dot(toEye.normalize()) < 0) out.negate();
 			const reach = 0.12 + i * 0.02;
 			g.userData.lab.position.set(out.x * reach, 0.05 + (i % 2) * 0.07, out.z * reach);
 		});
@@ -1726,20 +1732,104 @@ export class Lesson {
 	}
 
 	/**
-	 * Put a name just above the part on the reader's side, with a leader back to its centre.
-	 * Straight-above lands inside a neighbour once the heart is exploded.
+	 * Put the name on the reader's side of the heart, facing the camera, with the leader
+	 * ending on the part. A label further along the same ray as a posterior part sits behind
+	 * the organ, so anything on the far side of the heart is pulled forward.
 	 */
 	placePartLabel(id, group, line) {
-		const at = this.model.center(id);
-		const r = this.model.radius(id);
 		const eye = this.camera.getWorldPosition(this._lblEye || (this._lblEye = new THREE.Vector3()));
-		const toEye = (this._lblDir || (this._lblDir = new THREE.Vector3())).copy(eye).sub(at);
-		const d = toEye.length() || 1;
-		toEye.multiplyScalar(1 / d);
-		const label = at.clone().addScaledVector(toEye, Math.min(r + 0.11, d * 0.5));
-		label.y += r * 0.95 + 0.08;
-		group.position.copy(label);
-		updateLeaderLine(line, at, label);
+		const camQ = this.camera.getWorldQuaternion(this._lblCamQ || (this._lblCamQ = new THREE.Quaternion()));
+		const at = this.model.center(id);
+		const placed = this.layoutForwardCallouts([{ id, at }], eye)[0];
+		this.putCallout(group, line, id, placed.pos, camQ);
+	}
+
+	/** Point on this part's surface that the leader should meet. */
+	touchPoint(id, labelWorld) {
+		const p = this.model.parts.get(id);
+		const c = this.model.center(id);
+		if (!p?.mesh) return c;
+		p.mesh.updateWorldMatrix(true, false);
+		const dir = c.clone().sub(labelWorld);
+		const dist = dir.length();
+		if (dist < 1e-5) return c;
+		dir.multiplyScalar(1 / dist);
+		const ray = this._touchRay || (this._touchRay = new THREE.Raycaster());
+		ray.set(labelWorld, dir);
+		ray.far = dist + this.model.radius(id) + 0.08;
+		const hit = ray.intersectObject(p.mesh, false)[0];
+		if (hit) return hit.point;
+		const box = new THREE.Box3().setFromObject(p.mesh);
+		return box.clampPoint(labelWorld, new THREE.Vector3());
+	}
+
+	/**
+	 * Fan callouts on a plane just in front of the heart, toward the camera.
+	 * `at` is each part's world centre. Returns the same records with `pos` set.
+	 */
+	layoutForwardCallouts(entries, eye) {
+		const heart = this.model.centre();
+		const box = new THREE.Box3().setFromObject(this.model.group);
+		const near = box.clampPoint(eye, new THREE.Vector3());
+		const forward = eye.clone().sub(near);
+		forward.y = 0;
+		if (forward.lengthSq() < 1e-8) forward.set(0, 0, 1);
+		forward.normalize();
+		const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), forward);
+		if (right.lengthSq() < 1e-8) right.set(1, 0, 0);
+		right.normalize();
+		const anchor = near.clone().addScaledVector(forward, 0.16);
+		const items = entries.map((e) => {
+			const rel = e.at.clone().sub(heart);
+			return { ...e, side: rel.dot(right), lift: rel.y };
+		});
+		const gap = (key, min) => {
+			items.sort((a, b) => a[key] - b[key]);
+			for (let i = 1; i < items.length; i++) {
+				if (items[i][key] - items[i - 1][key] < min) items[i][key] = items[i - 1][key] + min;
+			}
+			if (!items.length) return;
+			const mid = (items[0][key] + items[items.length - 1][key]) / 2;
+			const want = entries.reduce((s, e) => s + (key === 'side' ? e.at.clone().sub(heart).dot(right) : e.at.y - heart.y), 0) / entries.length;
+			const shift = mid - want;
+			for (const it of items) it[key] -= shift;
+		};
+		if (items.length > 1) {
+			gap('side', 0.14);
+			gap('lift', 0.07);
+		}
+		for (const it of items) {
+			const pos = anchor.clone().addScaledVector(right, it.side);
+			pos.y = heart.y + it.lift;
+			const along = pos.clone().sub(near).dot(forward);
+			if (along < 0.12) pos.addScaledVector(forward, 0.12 - along);
+			const distEye = eye.distanceTo(pos);
+			if (distEye < 0.35) pos.addScaledVector(forward, -(0.35 - distEye));
+			it.pos = pos;
+		}
+		return items;
+	}
+
+	/** Parent a callout group and its leader so the text faces the camera and the line meets the part. */
+	putCallout(group, line, id, worldPos, camQ) {
+		const pos = worldPos.clone();
+		if (group.parent) group.parent.worldToLocal(pos);
+		group.position.copy(pos);
+		const label = group.userData.text ? group : group.children.find((c) => c.userData?.text) || group;
+		const textNode = group.userData?.text ? group : label;
+		if (textNode?.quaternion && camQ) {
+			const parentQ = new THREE.Quaternion();
+			(textNode.parent || group).getWorldQuaternion(parentQ);
+			textNode.quaternion.copy(parentQ.invert()).multiply(camQ);
+		}
+		const touch = this.touchPoint(id, worldPos);
+		const a = touch.clone();
+		const b = worldPos.clone();
+		if (line?.parent) {
+			line.parent.worldToLocal(a);
+			line.parent.worldToLocal(b);
+		}
+		updateLeaderLine(line, a, b);
 	}
 
 	showSelected(id) {
@@ -2495,31 +2585,14 @@ export class Lesson {
 	updateLabels() {
 		const camQ = this.camera.getWorldQuaternion(new THREE.Quaternion());
 		const eye = this.camera.getWorldPosition(new THREE.Vector3());
-		const items = [];
+		const entries = [];
 		for (const lab of this.labelGroup.children) {
-			const id = lab.userData.id;
-			const c = this.model.center(id);
-			const d = c.clone().sub(eye);
-			const r = Math.max(0.48, d.length() + 0.28);
-			items.push({ lab, c, anchorR: this.model.radius(id), r, az: Math.atan2(d.x, -d.z), el: Math.atan2(d.y, Math.hypot(d.x, d.z)) });
+			entries.push({ lab, id: lab.userData.id, at: this.model.center(lab.userData.id) });
 		}
-		items.sort((a, b) => a.az - b.az).forEach((it, i) => (it.r += i % 2 ? 0.16 : 0));
-		const mean = (k) => items.reduce((s, it) => s + it[k], 0) / items.length;
-		const wantAz = mean('az'), wantEl = mean('el');
-		Lesson.spreadAngles(items, THREE.MathUtils.degToRad(12), THREE.MathUtils.degToRad(6));
-		// Relaxation only ever pushes upward, which slides the whole fan off to one side. Put its
-		// centre back on the parts so the labels straddle the model instead of trailing off it.
-		const dAz = mean('az') - wantAz, dEl = mean('el') - wantEl;
-		for (const it of items) {
-			it.az -= dAz;
-			it.el = THREE.MathUtils.clamp(it.el - dEl, THREE.MathUtils.degToRad(-25), THREE.MathUtils.degToRad(25));
-		}
-		for (const it of items) {
-			const to = Lesson.viewPoint(eye, it.az, it.el, it.r);
-			it.lab.position.copy(to);
-			it.lab.quaternion.copy(camQ);
-			const dir = to.clone().sub(it.c).normalize();
-			updateLeaderLine(it.lab.userData.line, it.c.clone().addScaledVector(dir, it.anchorR), to);
+		if (!entries.length) return;
+		const placed = this.layoutForwardCallouts(entries, eye);
+		for (const it of placed) {
+			this.putCallout(it.lab, it.lab.userData.line, it.id, it.pos, camQ);
 		}
 	}
 
