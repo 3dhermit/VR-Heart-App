@@ -39,7 +39,7 @@ A seated heart lesson: explode and name the chambers, compare the ventricles, tr
 
 - The dev server runs over HTTPS with a self-signed cert; the README explicitly tells users to dismiss the cert warning — do not chase that as a bug.
 - IWER auto-activates only when no native WebXR runtime is detected; if a user has the `Immersive Web Emulator` Chrome extension installed, it will take precedence and the built-in IWER will stay dormant. Don't try to force both.
-- The lesson is the product. Student-facing copy lives in `src/lessons/heart.json` and `src/assets/audio/tts-script.txt`. Keep those in step with `src/lesson/`.
+- The lesson is the product. Student-facing copy lives in `src/lessons/heart.json` and `src/assets/audio/tts-script.txt`. The public walkthrough, including every quiz item, is `docs/experience.md` and the GitHub README. Keep those in step with `src/lesson/`.
 - This is a Three.js sample, not a Meta XR SDK Unity/Unreal project — do not suggest installing Oculus integration packages.
 
 # Agent Instructions for this Meta Quest / Horizon OS Sample

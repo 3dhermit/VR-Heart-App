@@ -32,6 +32,7 @@ Four entry modes on one page (all query-string, no builds per audience):
 
 | Page | What it answers |
 |---|---|
+| [Experience and quiz](experience.md) | the five steps, both reading levels, and all four quiz items |
 | [Architecture](architecture.md) | how the code is arranged, how lesson data becomes behaviour |
 | [Asset pipeline](asset-pipeline.md) | where the anatomy comes from, licensing, keeping it small |
 | [Lesson authoring](lesson-authoring.md) | the content schema, the validator, adding a body region |
