@@ -1,0 +1,51 @@
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+  This source code is licensed under the MIT license found in the
+  LICENSE file in the root directory of this source tree.
+-->
+<!doctype html>
+<html lang="en">
+	<head>
+		<title>Heart &amp; Circulation — VR Lesson</title>
+		<meta charset="utf-8" />
+		<!-- Inline data-URI favicon: a browser asks for /favicon.ico on every load, and on Pages
+		     that is a 404 in the classroom's resource log. Inlining costs zero requests. -->
+		<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzEwMTQxOCIvPjxwYXRoIGQ9Ik0xNiAyNVM0IDE3IDQgMTBhNiA2IDAgMCAxIDEyIDAgNiA2IDAgMCAxIDEyIDBjMCA3LTEyIDE1LTEyIDE1eiIgZmlsbD0iI2I1MzAyYSIvPjwvc3ZnPg==" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1.0, user-scalable=no"
+		/>
+	<script defer src="index.bundle.js"></script></head>
+	<body style="margin: 0">
+		<!--
+      Student mode shows nothing in the page itself: Quest Browser ignores DOM in immersive-vr,
+      so every word lives in the 3D scene. This strip is only visible on a monitor, and it carries
+      the attribution the lesson content requires.
+    -->
+		<div
+			style="
+				position: fixed;
+				bottom: 6px;
+				left: 8px;
+				right: 8px;
+				font: 11px/1.4 system-ui, sans-serif;
+				color: #d7dee6;
+				opacity: 0.75;
+				pointer-events: auto;
+			"
+		>
+			Anatomy model: HuBMAP Human Reference Atlas, “Reference organ — heart,
+	male” (v1.3), CC&nbsp;BY&nbsp;4.0 · Text adapted from OpenStax
+			<em>Anatomy and Physiology</em>, CC&nbsp;BY&nbsp;4.0 · Started from
+			<a
+				href="https://github.com/meta-quest/webxr-first-steps"
+				style="color: #9fc6ef"
+				>WebXR First Steps</a
+			>
+		</div>
+		<!-- No script tag here on purpose: HtmlWebpackPlugin injects index.bundle.js into this
+		     template for both dev and build. The hand-written ./index.js tag this replaces only
+		     ever resolved under the dev server, so on GitHub Pages every classroom load began
+		     with a 404. -->
+	</body>
+</html>
