@@ -1454,6 +1454,10 @@ export class Lesson {
 		pos.x += (tx - pos.x) * 0.4;
 		pos.y += (ty - pos.y) * 0.4;
 		pos.z += (tz - pos.z) * 0.4;
+		// The menu sits below the eyes. Face it at the camera so the discs tilt up
+		// toward the reader instead of staying edge-on.
+		const eye = this.camera.getWorldPosition(this._hudEye || (this._hudEye = new THREE.Vector3()));
+		this.hudBtns.lookAt(eye);
 	}
 
 	tweenFactor(to, dur) {
