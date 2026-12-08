@@ -344,7 +344,8 @@ export class Lesson {
 		this.homeBtn.position.set(0, hudY + d, 0);
 		this.backBtn.position.set(-d, hudY, 0);
 		this.nextBtn.position.set(d, hudY, 0);
-		this.restartBtn.position.set(0, hudY - d, 0);
+		// Restart sits well below the diamond so a reach for Next or Back does not land on it.
+		this.restartBtn.position.set(0, hudY - 0.13, 0);
 		this.playBtn.position.set(-0.13, hudY, 0);
 		this.play360Btn.position.set(-0.13, hudY - 0.09, 0);
 		this.passBtn.position.set(0.13, hudY, 0);
@@ -365,7 +366,7 @@ export class Lesson {
 		});
 		this.restartAsk.text = 'Restart?';
 		this.restartAsk.sync();
-		this.restartAsk.position.set(0, hudY - 0.10, 0.008);
+		this.restartAsk.position.set(0, hudY - 0.185, 0.008);
 		this.restartAsk.visible = false;
 		this.restartAsk.material.depthTest = false;
 		this.restartAsk.renderOrder = 41;
