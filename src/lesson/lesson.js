@@ -301,14 +301,16 @@ export class Lesson {
 		this.prompt.group.add(this.promptSpeaker);
 		this.promptClip = [];
 		this.goal = makeText({
-			fontSize: promptText * 0.92,
-			maxWidth: panelW,
+			fontSize: promptText * 1.55,
+			maxWidth: panelW * 1.4,
 			anchorX: 'center',
 			anchorY: 'bottom',
 			align: 'center',
 			color: UI.gold,
-			lineHeight: 1.2,
+			lineHeight: 1.15,
 		});
+		this.goal.outlineWidth = this.goal.fontSize * 0.28;
+		this.goal.outlineOpacity = 1;
 		this.goal.position.z = 0.012;
 		liftText(this.goal, 22);
 		// Continue slab is gone: Next on the diamond is the only advance. Keep the mesh so
@@ -450,14 +452,16 @@ export class Lesson {
 		this.quizBack.raycast = () => {};
 
 		this.quizTitle = makeText({
-			fontSize: px(42),
+			fontSize: px(56),
 			maxWidth: cardW - 0.04,
 			anchorX: 'center',
 			anchorY: 'bottom',
 			align: 'center',
 			color: UI.gold,
-			lineHeight: 1.3,
+			lineHeight: 1.2,
 		});
+		this.quizTitle.outlineWidth = px(56) * 0.22;
+		this.quizTitle.outlineOpacity = 1;
 		this.quizBody = makeText({
 			fontSize: px(30),
 			maxWidth: cardW - 0.04,
@@ -1421,9 +1425,20 @@ export class Lesson {
 		const z = pos.z;
 		let y = pos.y;
 		this.prompt.group.position.set(x, y, z);
-		if (this.goal) this.goal.position.set(x, y + 0.028, z);
+		if (this.goal) {
+			this.goal.position.set(x, y + 0.04, z);
+			this.faceTextToCamera(this.goal);
+		}
 		y -= ph + gap;
 		this.feedback.group.position.set(x, y, z);
+	}
+
+	/** Turn a text mesh so its front faces the camera. lookAt points the back at the reader. */
+	faceTextToCamera(text) {
+		if (!text?.parent) return;
+		const camQ = this.camera.getWorldQuaternion(this._faceCamQ || (this._faceCamQ = new THREE.Quaternion()));
+		const parentQ = text.parent.getWorldQuaternion(this._faceParentQ || (this._faceParentQ = new THREE.Quaternion()));
+		text.quaternion.copy(parentQ.clone().invert()).multiply(camQ);
 	}
 
 	/** Radial menu sits below the gold height ring so the chips clear the heart. */
