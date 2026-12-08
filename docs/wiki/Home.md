@@ -2,14 +2,16 @@
 
 A classroom WebXR lesson. The student studies a reference model of a human heart, follows five steps, traces blood through the chambers and valves, and reassembles the heart by pointing at each part.
 
-The lesson page is titled **Heart & Circulation — VR Lesson**. The default URL opens that lesson. There is no sign-in and no saved score.
+The lesson page is titled **Heart & Circulation — VR Lesson**. There is no sign-in and no saved score.
+
+**GitHub is for development only.** The repository is where the source and these docs are written. The classroom copy is meant to run from the headset's own storage. The `github.io` addresses below are a development preview. Opening the built files as `file://` does not start VR, because WebXR needs `https://`. Serving `dist/` from the device is still work in progress.
 
 | | |
 |---|---|
-| Classroom site (`main`) | <https://3dhermit.github.io/VR-Heart-App/> |
-| Candidate copy (`anatomy-vr`, when that branch exists) | <https://3dhermit.github.io/VR-Heart-App/next/> |
+| Development preview (`main`) | <https://3dhermit.github.io/VR-Heart-App/> |
+| Candidate preview (`anatomy-vr`, when that branch exists) | <https://3dhermit.github.io/VR-Heart-App/next/> |
 | Docs (this section) | <https://3dhermit.github.io/VR-Heart-App/docs/> |
-| Repository | <https://github.com/3dhermit/VR-Heart-App> |
+| Repository (development) | <https://github.com/3dhermit/VR-Heart-App> |
 
 These pages describe the `main` tree. The `/next/` site is built from another branch.
 

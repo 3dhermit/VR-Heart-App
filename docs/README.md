@@ -46,7 +46,7 @@ Hand both links to a colleague and compare them on hardware:
 
 | URL | Built from | Use it for |
 |---|---|---|
-| `https://3dhermit.github.io/VR-Heart-App/` | `main` | **the lesson a class gets.** Treat this branch as "shipped". |
+| `https://3dhermit.github.io/VR-Heart-App/` | `main` | development preview. GitHub is not the classroom copy. |
 | `https://3dhermit.github.io/VR-Heart-App/docs/` | `main` | docs generated from `docs/wiki/` |
 | `https://3dhermit.github.io/VR-Heart-App/next/` | `anatomy-vr` | a candidate under test — new step, new wording, new asset |
 
@@ -59,7 +59,7 @@ deployments from other branches, so a push to `anatomy-vr` runs a build+validate
 the `/next/` preview refreshes on the next publish from `main`. Full explanation in
 [deployment](deployment.md#who-is-allowed-to-publish-this-one-bites).
 
-Add `?v=heart1` to the classroom URL to defeat headset caching after a change. Tag the
+Add `?v=heart1` to the preview URL to defeat headset caching after a change. Tag the
 lesson version in git (`git tag heart-lesson-v1`) and the tag becomes the thing you name in
 a staff meeting; the URL never has to change.
 
@@ -94,7 +94,7 @@ Malformed lesson JSON fails the deploy instead of appearing in front of 28 stude
 
 | URL | Branch | What it is |
 |---|---|---|
-| <https://3dhermit.github.io/VR-Heart-App/> | `main` | the classroom lesson |
+| <https://3dhermit.github.io/VR-Heart-App/> | `main` | development preview of the lesson |
 | <https://3dhermit.github.io/VR-Heart-App/docs/> | `main` | generated docs |
 | <https://3dhermit.github.io/VR-Heart-App/next/> | `anatomy-vr` | candidate, for side-by-side testing |
 

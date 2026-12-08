@@ -1,5 +1,7 @@
 # Deployment
 
+GitHub is for development only. This workflow publishes a preview so a developer can open the lesson in a browser. The classroom copy is meant to run from the headset's own storage. That on-device copy is not built yet: a `file://` folder does not start WebXR, which needs an `https://` address.
+
 ## What gets published
 
 Workflow: `.github/workflows/deploy.yml` (name: "Build and deploy to Pages").
@@ -31,7 +33,7 @@ Webpack sets no `publicPath`. Asset URLs in the lesson are relative (`assets/ana
 
 The pages in this docs set describe `main`. Features that exist only on `anatomy-vr` are not listed in [Features](Features).
 
-The repository homepage field is the classroom URL above.
+`package.json` `homepage` points at the development preview above, not at a headset-local install.
 
 ## Local production build
 

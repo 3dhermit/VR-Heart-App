@@ -4,9 +4,13 @@ A classroom WebXR lesson. A student puts on a headset, looks at a reference mode
 
 The lesson page is titled **Heart & Circulation — VR Lesson**. The default experience is the lesson. There is no account, no typing, and no score stored anywhere.
 
-**Try it:** <https://3dhermit.github.io/VR-Heart-App/>
+**GitHub is for development only.** The repository is <https://github.com/3dhermit/VR-Heart-App>. Source, review, and these docs live there. The classroom copy is meant to run from the headset's own storage, not from GitHub.
+
+**Development preview:** <https://3dhermit.github.io/VR-Heart-App/>
 
 **Docs:** <https://3dhermit.github.io/VR-Heart-App/docs/>
+
+Opening the built files as `file://` on the headset does not start VR. WebXR needs a secure `https://` address. Putting `dist/` on the device and serving it there is still work in progress.
 
 Those pages are generated from `docs/wiki/` (the nav is `docs/wiki/_Sidebar.md`), this README, and [docs/overview.md](docs/overview.md). `npm run build` writes them to `dist/docs/`. Webpack sets no `publicPath`, so the lesson, `/next/`, and the docs keep relative URLs.
 

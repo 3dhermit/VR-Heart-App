@@ -2,16 +2,17 @@
 
 ## The URLs
 
+GitHub is for development only. These Pages URLs are a preview for people changing the lesson. The classroom copy is meant to run from the headset's own storage. That install is not built yet.
+
 | URL | Source | Use |
 |---|---|---|
-| `https://3dhermit.github.io/VR-Heart-App/` | `main` | **the classroom lesson** — what a class loads |
+| `https://3dhermit.github.io/VR-Heart-App/` | `main` | development preview of the lesson |
 | `https://3dhermit.github.io/VR-Heart-App/docs/` | `main` | docs generated from `docs/wiki/` |
-| `https://3dhermit.github.io/VR-Heart-App/next/` | `anatomy-vr` | candidate for side-by-side testing on a second headset |
+| `https://3dhermit.github.io/VR-Heart-App/next/` | `anatomy-vr` | candidate preview for side-by-side testing |
 
-WebXR requires **HTTPS**, so `file://` and plain http never reach VR mode. GitHub Pages
-supplies that for free.
+WebXR requires **HTTPS**, so `file://` and plain http never reach VR mode. A folder copied onto the headset and opened as a file does not start the lesson. GitHub Pages supplies HTTPS for the development preview.
 
-> **Renaming the repo changes the classroom URL, and nothing redirects.** GitHub follows the
+> **Renaming the repo changes the Pages preview URL, and nothing redirects.** GitHub follows the
 > rename for the site path, so the new URL serves the site, but the old Pages URL returns
 > **404** — the site you published does not follow you. `git` pushes keep working (GitHub
 > redirects git traffic), which is what hides the break: CI stays green while every bookmark,

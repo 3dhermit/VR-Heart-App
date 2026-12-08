@@ -201,6 +201,7 @@ Live URLs that returned HTTP 200 while these docs were written:
 
 ## Work in progress
 
+- **Headset-local copy.** GitHub is for development. The classroom plan is to run the built lesson from the headset's own storage. The app has no installer for that yet. WebXR does not start from a `file://` folder; the device copy still needs an `https://` address.
 - **Quiz.** Four items live in `heart.json` and `validate-lesson.mjs` checks their answer indexes. `Lesson` never reads `data.quiz`, so a student cannot answer them in the headset.
 - **Misconception copy.** Two corrections are authored and attached to `s2-explode` and `s4-trace`. The runtime reads a different property name (`surfaceAs`), so those strings are not shown. The pulmonary-artery exception the step-4 card does show is a string literal in `lesson.js`.
 - **Detail-tier lesson.** `timeMinutes.withDetail` is 18 and the detail parts can be pointed at (with hit spheres). No step uses them as targets, and there is no query flag that starts a longer lesson.
