@@ -664,7 +664,7 @@ export class Lesson {
 	async bindIntroClip() {
 		this.introClip = await this.clips.locate(introStems());
 		this._introReady = true;
-		if (this.introSpeaker) this.introSpeaker.visible = this.introClip.length > 0;
+		if (this.introSpeaker) this.introSpeaker.visible = false;
 		this.tryPlayIntroAudio();
 	}
 
@@ -742,8 +742,9 @@ export class Lesson {
 		this._introReady = false;
 		this._heartFade = null;
 		if (this.model) this.model.setReveal(0);
-		// The round menu stays up through the spoken instructions. The heart comes in after.
-		this.setHudFade(1);
+		// Only the instruction words while that clip speaks. Menu and heart come in after.
+		this.setHudFade(0);
+		if (this.introSpeaker) this.introSpeaker.visible = false;
 		if (this.intro) this.intro.visible = true;
 		if (this.introText) this.introText.fillOpacity = 0;
 		this._introFade = { from: 0, to: 1, t: 0, dur: 0.55 };
@@ -800,7 +801,7 @@ export class Lesson {
 		const e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
 		const v = this._heartFade.from + (this._heartFade.to - this._heartFade.from) * e;
 		this.model.setReveal(v);
-		this.setHudFade(1);
+		this.setHudFade(v);
 		if (k >= 1) this._heartFade = null;
 	}
 
@@ -823,7 +824,7 @@ export class Lesson {
 				if (out) {
 					if (this.intro) this.intro.visible = false;
 					this._awaitIntro = false;
-					this.setHudFade(1);
+					this.setHudFade(0);
 					this.beginHeartFade();
 					this.beginCardFade();
 				} else {
