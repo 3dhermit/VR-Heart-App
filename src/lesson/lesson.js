@@ -4,7 +4,14 @@
  * Nothing is stored — the classroom rule is formative feedback only, no records, no accounts.
  */
 import * as THREE from 'three';
-import { Panel, makeButton, makeLabel, makeLeaderLine, makeText, updateLeaderLine } from './text.js';
+import {
+	Panel,
+	makeButton,
+	makeLabel,
+	makeLeaderLine,
+	makeText,
+	updateLeaderLine,
+} from './text.js';
 
 const OK = 0x8fe3a0;
 const BAD = 0xff9a8a;
@@ -59,13 +66,20 @@ export class Lesson {
 		this.flow = { i: 0, misses: 0 };
 		this.find = { queue: [], asked: null, misses: 0 };
 		this.done = false;
+		// Quiz checkpoint state. `quiz` is the item on screen; `_quizDone` means it has been
+		// answered, so the next Continue leaves the step instead of opening it again.
+		this.quiz = null;
+		this._quizDone = false;
+		this.quizHover = null;
 
 		this.buildUI();
 	}
 
 	textOf(field) {
 		if (!field) return '';
-		return typeof field === 'string' ? field : field[this.level] || field.hs || '';
+		return typeof field === 'string'
+			? field
+			: field[this.level] || field.hs || '';
 	}
 
 	partName(id) {
@@ -151,7 +165,8 @@ export class Lesson {
 	}
 
 	buildUI() {
-		const { panelW, panelZ, promptText, feedText, btnX, btnY, btnW, eyeY } = this.ui;
+		const { panelW, panelZ, promptText, feedText, btnX, btnY, btnW, eyeY } =
+			this.ui;
 		// One panel carries the step counter inside it. A separate floating counter line printed
 		// straight through the prompt panel and read as doubled text.
 		this.prompt = new Panel({ width: panelW, fontSize: promptText });
@@ -162,17 +177,112 @@ export class Lesson {
 		this.prompt.onfit = () => this.relayout();
 		this.feedback.onfit = () => this.relayout();
 		this.prompt.group.position.set(this.ui.panelX, this.ui.panelBottom, panelZ);
-		this.feedback.group.position.set(this.ui.panelX, this.ui.panelBottom, panelZ);
+		this.feedback.group.position.set(
+			this.ui.panelX,
+			this.ui.panelBottom,
+			panelZ,
+		);
 		// The plate is sized from the same angular spec as everything else, so it stays the same
 		// apparent size on the lens when the card moves closer to or further from the face.
-		this.continueBtn = makeButton({ label: 'Continue  (trigger)', width: btnW, height: btnW * 0.26 });
+		this.continueBtn = makeButton({
+			label: 'Continue  (trigger)',
+			width: btnW,
+			height: btnW * 0.26,
+		});
 		this.continueBtn.position.set(btnX, btnY, panelZ);
+		this._continueHome = this.continueBtn.position.clone();
 		this.root.add(this.prompt.group, this.feedback.group, this.continueBtn);
 
 		// Panels face the reader's eye height here, then track the head in update(). The Continue
 		// plate sits well off-axis, so a fixed tilt made it read edge-on at the frame edge.
 		this.uiParts = [this.prompt.group, this.feedback.group, this.continueBtn];
 		for (const head of this.uiParts) head.lookAt(0, eyeY, 0);
+		this.buildQuiz();
+	}
+
+	/**
+	 * The check-for-understanding card. Built once and shown by `showQuiz` when a step's
+	 * `action.quiz` index is reached. It sits in front of the heart, facing the reader, because
+	 * the question has to be readable without hunting for it beside the organ.
+	 */
+	buildQuiz() {
+		const w = 0.52;
+		this.quizRoot = new THREE.Group();
+		this.quizRoot.visible = false;
+		this.quizW = w;
+		// One plate behind the question and the choices, so the heart does not show through the type.
+		this.quizPlate = new THREE.Mesh(
+			new THREE.PlaneGeometry(1, 1),
+			new THREE.MeshBasicMaterial({
+				color: 0x101418,
+				transparent: true,
+				opacity: 0.94,
+				depthWrite: false,
+			}),
+		);
+		this.quizPlate.raycast = () => {};
+		this.quizRoot.add(this.quizPlate);
+		this.quizCard = new Panel({
+			width: w,
+			fontSize: Math.max(this.ui.promptText, 0.016),
+		});
+		this.quizCard.back.material.opacity = 0;
+		this.quizCard.onfit = () => this.layoutQuiz();
+		this.quizWhy = makeText({
+			fontSize: Math.max(this.ui.feedText, 0.014),
+			maxWidth: w * 0.94,
+			anchorX: 'center',
+			anchorY: 'top',
+			align: 'center',
+			color: MUTED,
+		});
+		this.quizBtns = [];
+		for (let i = 0; i < 4; i++) {
+			// A real glyph, not a space: troika's font worker throws if the first sync is
+			// whitespace-only ("fontObj is undefined"), and that error covers the page in dev.
+			const b = makeButton({
+				label: 'A',
+				width: w - 0.04,
+				height: 0.05,
+				fontSize: 0.015,
+			});
+			b.userData.caption.maxWidth = w - 0.08;
+			b.visible = false;
+			this.quizRoot.add(b);
+			this.quizBtns.push(b);
+		}
+		this.quizRoot.add(this.quizCard.group, this.quizWhy);
+		this.root.add(this.quizRoot);
+		// Same billboard as the prompt card: copy the head orientation every frame.
+		this.uiParts.push(this.quizRoot);
+		this.layoutQuiz();
+	}
+
+	/** Stack the question, the four choices, and the why-line, centered on the quiz root. */
+	layoutQuiz() {
+		if (!this.quizRoot) return;
+		const qh = this.quizCard.height || 0.1;
+		const bh = 0.05;
+		const gap = 0.012;
+		const n = this.quizBtns.length;
+		const buttonsH = n * bh + (n - 1) * gap;
+		const whyH = 0.06;
+		const total = qh + gap + buttonsH + gap + whyH;
+		const top = total / 2;
+		this.quizCard.group.position.set(0, top, 0);
+		this.quizBtns.forEach((b, i) => {
+			b.position.set(0, top - qh - gap - bh / 2 - i * (bh + gap), 0.008);
+		});
+		this.quizWhy.position.set(0, top - qh - gap - buttonsH - gap, 0.008);
+		const pad = 0.028;
+		this.quizPlate.scale.set(
+			(this.quizW || 0.52) + pad * 2,
+			total + pad * 2,
+			1,
+		);
+		this.quizPlate.position.set(0, 0, -0.004);
+		// Gaze on the desktop preview sits a little below eye height, on the heart.
+		this.quizRoot.position.set(0, this.ui.eyeY - 0.14, -0.5);
 	}
 
 	/** Build the leader-line labels for the core (pointable) tier. */
@@ -200,7 +310,8 @@ export class Lesson {
 	}
 
 	buildWaypoints() {
-		for (const c of this.waypointGroup.children.slice()) this.waypointGroup.remove(c);
+		for (const c of this.waypointGroup.children.slice())
+			this.waypointGroup.remove(c);
 		for (const hop of this.data.flow.order) {
 			if (hop.kind !== 'waypoint') continue;
 			const g = new THREE.Group();
@@ -209,7 +320,10 @@ export class Lesson {
 				new THREE.MeshBasicMaterial({ color: 0xf0c14b }),
 			);
 			// Waypoint labels carry the dot's colour so the pairing reads without a legend.
-			const lab = makeLabel((this.data.runtime || {}).waypointTextHeightMetres ?? 0.017, 0xf0c14b);
+			const lab = makeLabel(
+				(this.data.runtime || {}).waypointTextHeightMetres ?? 0.017,
+				0xf0c14b,
+			);
 			lab.userData.text.text = hop.label;
 			lab.userData.text.sync();
 			g.add(dot, lab);
@@ -228,7 +342,11 @@ export class Lesson {
 		this.waypointGroup.children.forEach((g, i) => {
 			const hop = g.userData.hop;
 			const anchor = this.model.center(hop.anchor);
-			const off = new THREE.Vector3(hop.offset[0] * s, hop.offset[1] * s, hop.offset[2] * s);
+			const off = new THREE.Vector3(
+				hop.offset[0] * s,
+				hop.offset[1] * s,
+				hop.offset[2] * s,
+			);
 			const p = anchor.add(off);
 			g.position.copy(p);
 			// Push labels outward from the model centre and stagger them by hop index: the flow
@@ -238,16 +356,24 @@ export class Lesson {
 			if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
 			out.normalize();
 			const reach = 0.06 + i * 0.012;
-			g.userData.lab.position.set(out.x * reach, 0.03 + (i % 2) * 0.055, out.z * reach);
+			g.userData.lab.position.set(
+				out.x * reach,
+				0.03 + (i % 2) * 0.055,
+				out.z * reach,
+			);
 		});
 	}
 
 	flowParts() {
-		return this.data.flow.order.filter((h) => h.kind === 'part').map((h) => h.id);
+		return this.data.flow.order
+			.filter((h) => h.kind === 'part')
+			.map((h) => h.id);
 	}
 
 	enterStep(i) {
 		this.i = Math.max(0, Math.min(this.steps.length - 1, i));
+		this._quizDone = false;
+		this.hideQuiz();
 		// A faded-out blocker from the previous step must not silently stay out of the pick set.
 		this.blockedOut = [];
 		const st = this.steps[this.i];
@@ -259,7 +385,12 @@ export class Lesson {
 		// eight full anatomical names will not fit on one arc: a name like "Right cardiac atrium"
 		// is about 21 degrees wide at label distance, so more than ~5 of them overlap no matter how
 		// they are fanned. Everything else stays available by pointing at it.
-		const labelIds = a.labels === 'core' ? this.data.tiers.core : Array.isArray(a.labels) ? a.labels : null;
+		const labelIds =
+			a.labels === 'core'
+				? this.data.tiers.core
+				: Array.isArray(a.labels)
+					? a.labels
+					: null;
 		this.labelGroup.visible = !!labelIds;
 		this.waypointGroup.visible = !!a.flow;
 		if (labelIds) this.buildLabels(labelIds);
@@ -274,15 +405,23 @@ export class Lesson {
 			if (first) this.revealPathTo(first);
 		}
 		if (a.reassemble) {
-			this.find = { queue: this.shuffle(this.data.tiers.core.filter((id) => this.model.parts.has(id))), asked: null, misses: 0 };
+			this.find = {
+				queue: this.shuffle(
+					this.data.tiers.core.filter((id) => this.model.parts.has(id)),
+				),
+				asked: null,
+				misses: 0,
+			};
 			this.nextAsk();
 		}
 
-		const target = Array.isArray(a.explode) ? a.explode[1] : a.explode ?? 0;
+		const target = Array.isArray(a.explode) ? a.explode[1] : (a.explode ?? 0);
 		if (a.reassemble) this.model.scatter();
 		this.tweenFactor(target, a.explode === 0 ? 0.6 : 5.0);
 
-		this.prompt.set(`Step ${this.i + 1} of ${this.steps.length} · ${st.title}\n\n${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`);
+		this.prompt.set(
+			`Step ${this.i + 1} of ${this.steps.length} · ${st.title}\n\n${st.verb.toUpperCase()} — ${this.textOf(st.prompt)}`,
+		);
 		this.say(this.misconceptionFor(st.id));
 		this.setContinueEnabled(!a.flow && !a.reassemble);
 		this.relayout();
@@ -292,7 +431,11 @@ export class Lesson {
 
 	misconceptionFor(stepId) {
 		const m = (this.data.misconceptions || []).find((x) => x.step === stepId);
-		return m ? this.textOf(m.surfaceAs) : '';
+		if (!m) return '';
+		// The lesson file stores the student-facing rebuttal on `correction` (one string per
+		// reading level) and a shorter cue on `surfacedAs`. Reading `surfaceAs` matched neither
+		// field, so `say` got '' and the card stayed blank for the whole step.
+		return this.textOf(m.correction) || this.textOf(m.surfacedAs) || '';
 	}
 
 	/**
@@ -325,7 +468,11 @@ export class Lesson {
 	pickOpts() {
 		const opts = { hitSphereMinMetres: this.data.runtime.hitSphereMinMetres };
 		if (this.blockedOut && this.blockedOut.length) {
-			opts.only = new Set([...this.model.parts.keys()].filter((id) => !this.blockedOut.includes(id)));
+			opts.only = new Set(
+				[...this.model.parts.keys()].filter(
+					(id) => !this.blockedOut.includes(id),
+				),
+			);
 		}
 		return opts;
 	}
@@ -333,7 +480,10 @@ export class Lesson {
 	nextAsk() {
 		if (!this.find.queue.length) {
 			this.find.asked = null;
-			this.say(`Heart reassembled. You named all ${this.data.tiers.core.length}.`, OK);
+			this.say(
+				`Heart reassembled. You named all ${this.data.tiers.core.length}.`,
+				OK,
+			);
 			// The detail-tier parts were never pointing targets, so bring them home with a glide
 			// and make the claim in the message true.
 			this.tweenFactor(0, 2.0);
@@ -353,7 +503,7 @@ export class Lesson {
 	shuffle(arr) {
 		const a = arr.slice();
 		for (let i = a.length - 1; i > 0; i--) {
-			const j = (i + 1) * 1103515245 % (i + 1) >>> 0;
+			const j = ((i + 1) * 1103515245) % (i + 1) >>> 0;
 			[a[i], a[j]] = [a[j], a[i]];
 		}
 		return a;
@@ -392,7 +542,9 @@ export class Lesson {
 
 	setContinueEnabled(on) {
 		this.continueOn = on;
-		this.continueBtn.userData.plate.material.color.setHex(on ? 0x2f6fb3 : 0x3a4550);
+		this.continueBtn.userData.plate.material.color.setHex(
+			on ? 0x2f6fb3 : 0x3a4550,
+		);
 		this.continueBtn.userData.caption.color = on ? 0xffffff : 0x8a97a3;
 		this.continueBtn.userData.caption.sync();
 	}
@@ -408,12 +560,117 @@ export class Lesson {
 
 	next() {
 		if (!this.continueOn) return false;
+		// A quiz that is still unanswered swallows Continue; answering re-enables it.
+		if (this.quiz && !this._quizDone) return false;
+		if (this.quiz && this._quizDone) this.hideQuiz();
+		// The check sits at the end of the step it belongs to: Continue opens it, and the
+		// following Continue (after an answer) is what actually advances.
+		const qIndex = this.steps[this.i]?.action?.quiz;
+		if (Number.isInteger(qIndex) && !this._quizDone) {
+			this.showQuiz(qIndex);
+			return true;
+		}
 		if (this.i >= this.steps.length - 1) {
 			this.finish();
 			return true;
 		}
 		this.enterStep(this.i + 1);
 		return true;
+	}
+
+	/** Open quiz item `n` from the lesson file. Returns false if that item does not exist. */
+	showQuiz(n) {
+		const items = this.data.quiz || [];
+		const item = items[n];
+		if (!item) return false;
+		this.quiz = { n, item };
+		this.quizHover = null;
+		this.quizRoot.visible = true;
+		this.prompt.group.visible = false;
+		this.feedback.group.visible = false;
+		this.continueBtn.visible = false;
+		this.setContinueEnabled(false);
+		this.quizCard.set(`Quiz ${n + 1} of ${items.length}\n\n${item.q}`);
+		this.quizWhy.text = '';
+		this.quizBtns.forEach((b, i) => {
+			const choice = item.choices[i];
+			b.visible = choice != null;
+			b.userData.locked = null;
+			b.userData.plate.material.color.setHex(0x2f6fb3);
+			if (choice == null) return;
+			const caption = b.userData.caption;
+			caption.text = `${'ABCD'[i]}. ${choice}`;
+			caption.color = 0xffffff;
+			caption.sync();
+		});
+		this.layoutQuiz();
+		this.fire('quiz', n);
+		return true;
+	}
+
+	hideQuiz() {
+		this.quiz = null;
+		this.quizHover = null;
+		if (!this.quizRoot) return;
+		this.quizRoot.visible = false;
+		this.prompt.group.visible = true;
+		this.feedback.group.visible = true;
+		this.continueBtn.visible = true;
+		if (this._continueHome) this.continueBtn.position.copy(this._continueHome);
+		for (const b of this.quizBtns) {
+			b.userData.locked = null;
+			b.userData.plate.material.color.setHex(0x2f6fb3);
+		}
+	}
+
+	/** Index of the choice plate the current ray hits, or null. */
+	quizChoice() {
+		if (!this.quiz) return null;
+		for (let i = 0; i < this.quizBtns.length; i++) {
+			const b = this.quizBtns[i];
+			if (!b.visible) continue;
+			if (this.ray.intersectObject(b.userData.plate, false).length) return i;
+		}
+		return null;
+	}
+
+	hoverQuiz(i) {
+		if (this.quizHover === i) return;
+		this.quizHover = i;
+		this.quizBtns.forEach((b, n) => {
+			if (b.userData.locked) return;
+			b.userData.plate.material.color.setHex(n === i ? 0x4a90d0 : 0x2f6fb3);
+		});
+	}
+
+	/**
+	 * Record a choice. The picked plate turns green or red, the authored `why` is shown, and
+	 * Continue lights up so the student can leave the step. A second pick is ignored.
+	 */
+	answerQuiz(i) {
+		if (!this.quiz || this._quizDone) return false;
+		const { item, n } = this.quiz;
+		if (!Number.isInteger(i) || i < 0 || i >= item.choices.length) return false;
+		const ok = i === item.answer;
+		const paint = (idx, hex) => {
+			const b = this.quizBtns[idx];
+			if (!b) return;
+			b.userData.locked = true;
+			b.userData.plate.material.color.setHex(hex);
+		};
+		paint(i, ok ? OK : BAD);
+		if (!ok) paint(item.answer, OK);
+		this.quizWhy.color = ok ? OK : BAD;
+		this.quizWhy.text = `${ok ? 'Correct.' : 'Not that one.'} ${item.why}`;
+		this.quizWhy.sync(() => this.layoutQuiz());
+		this._quizDone = true;
+		this.continueBtn.visible = true;
+		this.setContinueEnabled(true);
+		// The resting Continue plate sits in the choice column. Drop it under the card instead.
+		const under = this.quizRoot.position.y - this.quizPlate.scale.y / 2 - 0.07;
+		this.continueBtn.position.set(0, under, this.quizRoot.position.z + 0.01);
+		this.fire(ok ? 'quiz-ok' : 'quiz-miss', n);
+		return ok;
 	}
 
 	prev() {
@@ -426,8 +683,14 @@ export class Lesson {
 		this.waypointGroup.visible = false;
 		this.model.clearLook();
 		this.tweenFactor(0, 2.5);
-		this.prompt.set(`${this.data.title} — done. ${this.data.credits}`, 0xffffff);
-		this.say('Press the trigger anywhere to start again for the next student.', OK);
+		this.prompt.set(
+			`${this.data.title} — done. ${this.data.credits}`,
+			0xffffff,
+		);
+		this.say(
+			'Press the trigger anywhere to start again for the next student.',
+			OK,
+		);
 		this.setContinueEnabled(true);
 		this.fire('finish');
 	}
@@ -439,6 +702,8 @@ export class Lesson {
 		// student's progress as the first thing they saw.
 		this.done = false;
 		this.flow = null;
+		this._quizDone = false;
+		this.hideQuiz();
 		this.find = { queue: [], asked: null, misses: 0 };
 		this.tweens = [];
 		this._lit = null;
@@ -475,7 +740,11 @@ export class Lesson {
 				anchorY: 'bottom',
 				color: 0xffffff,
 			});
-			this.hoverLine.position.set(this.ui.panelX, this.ui.panelBottom - 0.022, this.ui.panelZ);
+			this.hoverLine.position.set(
+				this.ui.panelX,
+				this.ui.panelBottom - 0.022,
+				this.ui.panelZ,
+			);
 			this.root.add(this.hoverLine);
 			this.uiParts.push(this.hoverLine);
 		}
@@ -523,14 +792,17 @@ export class Lesson {
 				this.say(hop ? `${hop.label}` : `Good — ${this.partName(id)}.`, OK);
 				if (this.flow.i < want.length) this.revealPathTo(want[this.flow.i]);
 				if (this.flow.i >= want.length) {
-					this.say(`Complete. And remember: the vessel that leaves for the lungs carries LOW-oxygen blood.`, OK);
+					this.say(
+						`Complete. And remember: the vessel that leaves for the lungs carries LOW-oxygen blood.`,
+						OK,
+					);
 					this.setContinueEnabled(true);
 					this.fire('flow-complete');
 				}
 				return 'ok';
 			}
 			this.flow.misses += 1;
-			this.model.flash(id, 0xa33A2A);
+			this.model.flash(id, 0xa33a2a);
 			const prev = this.partName(want[Math.max(0, this.flow.i - 1)]);
 			const eye = this.camera.getWorldPosition(new THREE.Vector3());
 			if (this.isHiddenFromEye(expect, eye))
@@ -542,8 +814,13 @@ export class Lesson {
 						`blood reaches it from the lungs on the far side of the heart.`,
 					BAD,
 				);
-			else if (this.flow.misses > 2) this.say(`This one is the ${this.partName(expect)}.`, BAD);
-			else this.say(`That is the ${this.partName(id)}. Blood has just left the ${prev} — where does it go next?`, BAD);
+			else if (this.flow.misses > 2)
+				this.say(`This one is the ${this.partName(expect)}.`, BAD);
+			else
+				this.say(
+					`That is the ${this.partName(id)}. Blood has just left the ${prev} — where does it go next?`,
+					BAD,
+				);
 			this.fire('flow-miss');
 			return 'miss';
 		}
@@ -559,7 +836,7 @@ export class Lesson {
 				return 'ok';
 			}
 			this.find.misses += 1;
-			this.model.flash(id, 0xa33A2A);
+			this.model.flash(id, 0xa33a2a);
 			const eye = this.camera.getWorldPosition(new THREE.Vector3());
 			const want = this.find.asked;
 			// Speak in student-facing sentences built from lesson vocab, never from a raw registry
@@ -570,8 +847,16 @@ export class Lesson {
 						`anatomy, the atria sit behind the ventricles. Lean around the model and point at it.`,
 					BAD,
 				);
-			else if (this.find.misses > 2) this.say(`The one you want is the ${this.partName(want)}. ${this.factFor(want)}`, BAD);
-			else this.say(`That is the ${this.partName(id)}. Look for the ${this.partName(want)}.`, BAD);
+			else if (this.find.misses > 2)
+				this.say(
+					`The one you want is the ${this.partName(want)}. ${this.factFor(want)}`,
+					BAD,
+				);
+			else
+				this.say(
+					`That is the ${this.partName(id)}. Look for the ${this.partName(want)}.`,
+					BAD,
+				);
 			this.fire('name-miss');
 			return 'miss';
 		}
@@ -591,7 +876,9 @@ export class Lesson {
 				if (seen > partsSoFar.length - 1) break;
 			}
 		}
-		const idx = seq.findIndex((h) => h.kind === 'waypoint' && !this._lit?.has(h.label));
+		const idx = seq.findIndex(
+			(h) => h.kind === 'waypoint' && !this._lit?.has(h.label),
+		);
 		if (idx < 0) return null;
 		this._lit = this._lit || new Set();
 		const hop = seq[idx];
@@ -608,9 +895,14 @@ export class Lesson {
 		const ct = controllers?.right || controllers?.left;
 		if (!ct?.raySpace?.visible) return false;
 		const o = ct.raySpace.getWorldPosition(new THREE.Vector3());
-		const d = new THREE.Vector3(0, 0, -1).applyQuaternion(ct.raySpace.getWorldQuaternion(new THREE.Quaternion()));
+		const d = new THREE.Vector3(0, 0, -1).applyQuaternion(
+			ct.raySpace.getWorldQuaternion(new THREE.Quaternion()),
+		);
 		this.ray.set(o, d);
-		return this.ray.intersectObject(this.continueBtn.userData.plate, false).length > 0;
+		return (
+			this.ray.intersectObject(this.continueBtn.userData.plate, false).length >
+			0
+		);
 	}
 
 	/** Per-frame: tweens, hover picking, label billboards. */
@@ -631,10 +923,15 @@ export class Lesson {
 		const ct = controllers?.right || controllers?.left;
 		if (ct?.raySpace?.visible) {
 			const o = ct.raySpace.getWorldPosition(new THREE.Vector3());
-			const d = new THREE.Vector3(0, 0, -1).applyQuaternion(ct.raySpace.getWorldQuaternion(new THREE.Quaternion()));
+			const d = new THREE.Vector3(0, 0, -1).applyQuaternion(
+				ct.raySpace.getWorldQuaternion(new THREE.Quaternion()),
+			);
 			this.ray.set(o, d);
-			const hit = this.model.pick(this.ray, this.pickOpts());
-			this.hoverPart(hit);
+			if (this.quiz) this.hoverQuiz(this.quizChoice());
+			else {
+				const hit = this.model.pick(this.ray, this.pickOpts());
+				this.hoverPart(hit);
+			}
 		}
 
 		if (this.labelGroup.visible) this.updateLabels();
@@ -644,7 +941,8 @@ export class Lesson {
 			// re-anchored every frame instead of once at step entry.
 			this.placeWaypoints();
 			const q = this.camera.getWorldQuaternion(new THREE.Quaternion());
-			for (const g of this.waypointGroup.children) g.userData.lab.quaternion.copy(q);
+			for (const g of this.waypointGroup.children)
+				g.userData.lab.quaternion.copy(q);
 		}
 	}
 
@@ -661,16 +959,24 @@ export class Lesson {
 	 */
 	static viewPoint(eye, az, el, r) {
 		const cy = Math.cos(el);
-		return new THREE.Vector3(eye.x + Math.sin(az) * cy * r, eye.y + Math.sin(el) * r, eye.z - Math.cos(az) * cy * r);
+		return new THREE.Vector3(
+			eye.x + Math.sin(az) * cy * r,
+			eye.y + Math.sin(el) * r,
+			eye.z - Math.cos(az) * cy * r,
+		);
 	}
 
 	/** Push view angles apart until every pair clears the minimum azimuth and elevation gap. */
 	static spreadAngles(items, azGap, elGap) {
 		for (let pass = 0; pass < items.length + 2; pass++) {
 			items.sort((a, b) => a.az - b.az);
-			for (let i = 1; i < items.length; i++) if (items[i].az - items[i - 1].az < azGap) items[i].az = items[i - 1].az + azGap;
+			for (let i = 1; i < items.length; i++)
+				if (items[i].az - items[i - 1].az < azGap)
+					items[i].az = items[i - 1].az + azGap;
 			items.sort((a, b) => a.el - b.el);
-			for (let i = 1; i < items.length; i++) if (items[i].el - items[i - 1].el < elGap) items[i].el = items[i - 1].el + elGap;
+			for (let i = 1; i < items.length; i++)
+				if (items[i].el - items[i - 1].el < elGap)
+					items[i].el = items[i - 1].el + elGap;
 		}
 		return items;
 	}
@@ -684,26 +990,49 @@ export class Lesson {
 			const c = this.model.center(id);
 			const d = c.clone().sub(eye);
 			const r = Math.max(0.3, d.length() + 0.12);
-			items.push({ lab, c, anchorR: this.model.radius(id), r, az: Math.atan2(d.x, -d.z), el: Math.atan2(d.y, Math.hypot(d.x, d.z)) });
+			items.push({
+				lab,
+				c,
+				anchorR: this.model.radius(id),
+				r,
+				az: Math.atan2(d.x, -d.z),
+				el: Math.atan2(d.y, Math.hypot(d.x, d.z)),
+			});
 		}
 		// Alternate two shells so neighbouring names do not crowd the same arc.
-		items.sort((a, b) => a.az - b.az).forEach((it, i) => (it.r += i % 2 ? 0.1 : 0));
+		items
+			.sort((a, b) => a.az - b.az)
+			.forEach((it, i) => (it.r += i % 2 ? 0.1 : 0));
 		const mean = (k) => items.reduce((s, it) => s + it[k], 0) / items.length;
-		const wantAz = mean('az'), wantEl = mean('el');
-		Lesson.spreadAngles(items, THREE.MathUtils.degToRad(12), THREE.MathUtils.degToRad(6));
+		const wantAz = mean('az'),
+			wantEl = mean('el');
+		Lesson.spreadAngles(
+			items,
+			THREE.MathUtils.degToRad(12),
+			THREE.MathUtils.degToRad(6),
+		);
 		// Relaxation only ever pushes upward, which slides the whole fan off to one side. Put its
 		// centre back on the parts so the labels straddle the model instead of trailing off it.
-		const dAz = mean('az') - wantAz, dEl = mean('el') - wantEl;
+		const dAz = mean('az') - wantAz,
+			dEl = mean('el') - wantEl;
 		for (const it of items) {
 			it.az -= dAz;
-			it.el = THREE.MathUtils.clamp(it.el - dEl, THREE.MathUtils.degToRad(-25), THREE.MathUtils.degToRad(25));
+			it.el = THREE.MathUtils.clamp(
+				it.el - dEl,
+				THREE.MathUtils.degToRad(-25),
+				THREE.MathUtils.degToRad(25),
+			);
 		}
 		for (const it of items) {
 			const to = Lesson.viewPoint(eye, it.az, it.el, it.r);
 			it.lab.position.copy(to);
 			it.lab.quaternion.copy(camQ);
 			const dir = to.clone().sub(it.c).normalize();
-			updateLeaderLine(it.lab.userData.line, it.c.clone().addScaledVector(dir, it.anchorR), to);
+			updateLeaderLine(
+				it.lab.userData.line,
+				it.c.clone().addScaledVector(dir, it.anchorR),
+				to,
+			);
 		}
 	}
 
@@ -717,6 +1046,7 @@ export class Lesson {
 			flow: this.flow,
 			find: { asked: this.find.asked, left: this.find.queue.length },
 			hover: this.hover,
+			quiz: this.quiz ? { n: this.quiz.n, done: !!this._quizDone } : null,
 			ready: !!this.continueOn,
 			done: this.done,
 			drawCalls: this.renderer?.info?.render?.calls,

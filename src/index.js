@@ -61,7 +61,14 @@ async function boot() {
 	}
 }
 
-function setupScene({ scene, camera, renderer, player, controllers, controls }) {
+function setupScene({
+	scene,
+	camera,
+	renderer,
+	player,
+	controllers,
+	controls,
+}) {
 	g = { scene, camera, renderer, player, controllers, controls };
 
 	// On a monitor, put the preview camera where a student's head will be, so what the developer
@@ -84,7 +91,9 @@ function setupScene({ scene, camera, renderer, player, controllers, controls }) 
 	}
 
 	// Quest 2 has a narrow lens sweet spot; fixed foveation buys resolution where the eye looks.
-	renderer.xr.addEventListener?.('sessionstart', () => renderer.xr.setFoveation?.(1));
+	renderer.xr.addEventListener?.('sessionstart', () =>
+		renderer.xr.setFoveation?.(1),
+	);
 
 	status = makeText({
 		fontSize: 0.03,
@@ -100,7 +109,8 @@ function setupScene({ scene, camera, renderer, player, controllers, controls }) 
 
 	boot().catch((err) => {
 		console.error(err);
-		status.text = 'The heart could not be loaded.\nAsk your teacher to reload the page.';
+		status.text =
+			'The heart could not be loaded.\nAsk your teacher to reload the page.';
 		status.sync();
 	});
 
@@ -113,7 +123,11 @@ function setupScene({ scene, camera, renderer, player, controllers, controls }) 
 			if (!ready) return;
 			if (e.key === 'ArrowRight') lesson.next();
 			else if (e.key === 'ArrowLeft') lesson.prev();
-			else if (e.key === 'Enter' || e.key === ' ') lesson.select(lesson.hover);
+			else if (e.key === 'Enter' || e.key === ' ') {
+				if (lesson.quiz) lesson.next();
+				else lesson.select(lesson.hover);
+			} else if (e.key >= '1' && e.key <= '4')
+				lesson.answerQuiz(Number(e.key) - 1);
 			else if (e.key === 'r') lesson.reset();
 		});
 	}
@@ -126,7 +140,13 @@ function onFrame(delta, _time, globals) {
 
 	const ct = controllers.right || controllers.left;
 	if (ct?.gamepad?.getButtonClick?.(XR_BUTTONS.TRIGGER)) {
-		if (lesson.done) lesson.reset();
+		// While a quiz is up, the trigger answers the plate under the ray. It does not also
+		// select a heart part behind the card.
+		if (lesson.quiz) {
+			const choice = lesson.quizChoice();
+			if (choice != null) lesson.answerQuiz(choice);
+			else if (lesson.pickButton(controllers)) lesson.next();
+		} else if (lesson.done) lesson.reset();
 		else if (lesson.pickButton(controllers)) lesson.next();
 		else lesson.select(lesson.hover);
 	}
@@ -136,7 +156,10 @@ function onFrame(delta, _time, globals) {
 		hud.textContent = [
 			`step ${s.step}  ${s.stepId}  level=${s.level}`,
 			`explode ${s.factor}  hover=${s.hover ?? '-'}  ready=${s.ready}`,
-			`flow ${s.flow.i}/8 misses=${s.flow.misses}   find left=${s.find.left}`,
+			`flow ${s.flow?.i ?? '-'}/8 misses=${s.flow?.misses ?? '-'}   find left=${s.find.left}`,
+			s.quiz
+				? `quiz ${s.quiz.n + 1} open — keys 1-4 answer, Enter continues`
+				: '',
 			`draw ${s.drawCalls}  tris ${s.tris}`,
 		].join('\n');
 	}

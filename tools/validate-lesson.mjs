@@ -34,6 +34,8 @@ L.steps.forEach(s => {
   (s.action?.ghost || []).forEach(id => need(id, `step ${s.id} ghost`));
   if (!L.objectives.some(o => o.id === s.outcome)) errs.push(`step ${s.id} cites unknown objective ${s.outcome}`);
   if (!s.prompt.hs || !s.prompt.ms) errs.push(`step ${s.id} is missing one level register (hs/ms)`);
+  if (s.action?.quiz != null && (!Number.isInteger(s.action.quiz) || s.action.quiz < 0 || s.action.quiz >= L.quiz.length))
+    errs.push(`step ${s.id} quiz index ${s.action.quiz} is out of range`);
 });
 L.vocab.forEach(v => v.ids.forEach(id => need(id, `vocab ${v.term}`)));
 L.misconceptions.forEach(m => {
@@ -42,9 +44,11 @@ L.misconceptions.forEach(m => {
   if (!m.step) warns.push(`misconception "${m.claim}" is attached to no step, so it never gets taught`);
   else if (!L.steps.some(s => s.id === m.step)) errs.push(`misconception "${m.claim}" cites unknown step ${m.step}`);
 });
+const quizUsed = new Set(L.steps.map(s => s.action?.quiz).filter(n => Number.isInteger(n)));
 L.quiz.forEach((q, i) => {
   if (q.answer < 0 || q.answer >= q.choices.length) errs.push(`quiz[${i}] answer index out of range`);
   if (!q.source) warns.push(`quiz[${i}] has no source citation`);
+  if (!quizUsed.has(i)) warns.push(`quiz[${i}] is not attached to a step (action.quiz), so it never shows`);
 });
 
 // coverage: every objective should be touched by a step and checked by a quiz-ish item
