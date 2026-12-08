@@ -1,6 +1,6 @@
-# Agent Instructions — WebXR First Steps
+# Agent Instructions — VR Heart App
 
-This repository is **WebXR First Steps**, a 2-hour tutorial project that walks web developers through building their first immersive WebXR experience using Three.js. By the end of the tutorial the user has a target-practice VR game with controller input, sound, vibration, and animations.
+This repository is **VR Heart App**, a WebXR classroom lesson. Students explore, take apart, and rebuild a HuBMAP heart in Meta Quest Browser. The public page is the lesson overview in `README.md`. The WebXR project shell started from [WebXR First Steps](https://github.com/meta-quest/webxr-first-steps); that link is the reference for the original sample, and this repo does not document that sample.
 
 ## Stack and key facts
 
@@ -11,14 +11,14 @@ This repository is **WebXR First Steps**, a 2-hour tutorial project that walks w
 - **Toolchain**: Node.js `20.x`+ and npm `10.x`+.
 - **License**: MIT (`LICENSE`).
 - **Project layout**:
-  - `src/` — `index.html`, `index.js`, `init.js`, and `assets/` (init.js wires the IWER emulator when native WebXR is missing).
-  - `tutorial/` — chapter markdown (`chapter1.md` through `chapter6.md`) plus `assets/`.
+  - `src/` — `index.html`, `index.js`, `init.js`, `lesson/`, `lessons/heart.json`, and `assets/` (`init.js` wires the IWER emulator when native WebXR is missing).
+  - `docs/` — how the lesson is built and deployed.
   - `webpack.config.cjs`, `eslint.config.cjs`, `prettier.config.cjs` — build/format config.
 - **Git LFS**: not required.
 
 ## Build and run
 
-1. `git clone https://github.com/meta-quest/webxr-first-steps.git && cd webxr-first-steps`.
+1. `git clone https://github.com/3dhermit/VR-Heart-App.git && cd VR-Heart-App`.
 2. Confirm Node.js `20.x`+ and npm `10.x`+ are installed (`node -v`, `npm -v`).
 3. `npm install`.
 4. `npm run dev` — starts `webpack serve` at `https://localhost:8081`.
@@ -31,15 +31,15 @@ Production build: `npm run build`.
 
 ## What the sample demonstrates
 
-A staged tutorial in `tutorial/chapter1.md` through `chapter6.md` covering scene setup, VR controllers, gameplay (target shooting + score), audio, haptic vibration, and animation. The completed game is `Target Practice` (see `tutorial/assets/targetpractice.gif`).
+A seated heart lesson: explode and name the chambers, compare the ventricles, trace blood flow, then reassemble and name the parts. Reading level is `?level=ms` for grades 6–8. Spoken prompts, a quiz, and a lecture clip live in the scene.
 
-The project also showcases the **Immersive Web Emulation Runtime (IWER)** + `@iwer/devui` integration in `src/init.js` so the sample is usable on a desktop without a headset.
+**IWER** and `@iwer/devui` in `src/init.js` let the lesson run on a desktop when no native WebXR runtime is present.
 
 ## Notes for agents
 
 - The dev server runs over HTTPS with a self-signed cert; the README explicitly tells users to dismiss the cert warning — do not chase that as a bug.
 - IWER auto-activates only when no native WebXR runtime is detected; if a user has the `Immersive Web Emulator` Chrome extension installed, it will take precedence and the built-in IWER will stay dormant. Don't try to force both.
-- The tutorial is the product: when changing code, keep chapter markdown in `tutorial/chapter*.md` in sync with the corresponding `src/` step.
+- The lesson is the product. Student-facing copy lives in `src/lessons/heart.json` and `src/assets/audio/tts-script.txt`. Keep those in step with `src/lesson/`.
 - This is a Three.js sample, not a Meta XR SDK Unity/Unreal project — do not suggest installing Oculus integration packages.
 
 # Agent Instructions for this Meta Quest / Horizon OS Sample

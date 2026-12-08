@@ -1,4 +1,4 @@
-# Contributing to WebXR First Steps
+# Contributing to VR Heart App
 
 We want to make contributing to this project as easy and transparent as
 possible.
@@ -44,5 +44,5 @@ If you don't want to format on save, and want to format a single file, you can u
 
 ## License
 
-By contributing to WebXR First Steps, you agree that your contributions will be licensed
+By contributing to VR Heart App, you agree that your contributions will be licensed
 under the LICENSE file in the root directory of this source tree.

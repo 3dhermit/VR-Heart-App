@@ -82,8 +82,7 @@ src/assets/anatomy/NOTICE.md          attribution              → shipped
 ```
 
 Current payload: anatomy **656 KB** against a **<20 MB** per-lesson target. `dist/` reports
-~15 MB because the blaster tutorial's GLBs also ship, but a lesson load never requests
-them — they are fetched on demand only in `?demo=tutorial` mode. 28 headsets loading 656 KB
+larger than the heart GLB alone because leftover sample models still sit in `src/assets/`. A lesson load does not request them. 28 headsets loading the heart model
 at once is not a network event worth designing around.
 
 **Never make the whole-body HuBMAP model the default payload**: 7.19 M triangles, roughly

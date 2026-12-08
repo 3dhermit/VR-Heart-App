@@ -21,7 +21,7 @@ flowchart LR
 
 | Path | Role |
 |---|---|
-| `src/index.js` | entry point: picks the mode (`student` / `?level=ms` / `?debug=1` / `?demo=tutorial`), sets the desktop preview camera to the student's eye, exposes dev hooks **only when `DEBUG`** |
+| `src/index.js` | entry point: student lesson, `?level=ms`, and `?debug=1`. Sets the desktop preview camera to the student's eye and exposes dev hooks **only when `DEBUG`** |
 | `src/init.js` | WebXR boilerplate: renderer, `renderer.xr`, player rig, controllers; now also hands back `controls` so desktop preview can be posed |
 | `src/lesson/text.js` | troika in-world text: panels, labels, leader lines. Owns the async-fit problem |
 | `src/lesson/anatomy.js` | the model's verbs: load, bind registry, explode, isolate, ghost, highlight, assemble, pick, measure (`centre()`, `center(id)`, `radius(id)`) |
