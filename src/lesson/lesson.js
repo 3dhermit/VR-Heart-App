@@ -1044,7 +1044,11 @@ export class Lesson {
 
 	misconceptionFor(stepId) {
 		const m = (this.data.misconceptions || []).find((x) => x.step === stepId);
-		return m ? this.textOf(m.surfaceAs) : '';
+		if (!m) return '';
+		// The lesson file stores the student rebuttal on `correction` (hs/ms) and a shorter
+		// cue on `surfacedAs`. `surfaceAs` is not a field, so this used to return '' and the
+		// card stayed blank whenever the spoken script had no feedback line.
+		return this.textOf(m.correction) || this.textOf(m.surfacedAs) || '';
 	}
 
 	/**
