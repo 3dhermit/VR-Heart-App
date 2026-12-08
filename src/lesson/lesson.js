@@ -1502,18 +1502,32 @@ export class Lesson {
 		this.prompt.group.position.set(x, y, z);
 		if (this.goal) {
 			this.goal.position.set(x, y + 0.04, z);
-			this.faceTextToCamera(this.goal);
+			this.faceHeaderToViewer(this.goal);
 		}
 		y -= ph + gap;
 		this.feedback.group.position.set(x, y, z);
 	}
 
-	/** Turn a text mesh so its front faces the camera. lookAt points the back at the reader. */
-	faceTextToCamera(text) {
+	/**
+	 * Pitch a gold header toward the reader. Yaw follows where the reader is standing,
+	 * not where the head turns, and the words stay upright — no sideways roll.
+	 * Troika's readable side is +Z.
+	 */
+	faceHeaderToViewer(text) {
 		if (!text?.parent) return;
-		const camQ = this.camera.getWorldQuaternion(this._faceCamQ || (this._faceCamQ = new THREE.Quaternion()));
+		const eye = this.camera.getWorldPosition(this._faceEye || (this._faceEye = new THREE.Vector3()));
+		const pos = text.getWorldPosition(this._facePos || (this._facePos = new THREE.Vector3()));
+		const toEye = this._faceToEye || (this._faceToEye = new THREE.Vector3());
+		toEye.copy(eye).sub(pos);
+		if (toEye.lengthSq() < 1e-8) return;
+		const flatLen = Math.hypot(toEye.x, toEye.z);
+		const yaw = flatLen < 1e-6 ? 0 : Math.atan2(toEye.x, toEye.z);
+		const pitch = Math.atan2(toEye.y, Math.max(flatLen, 1e-6));
+		const euler = this._faceEuler || (this._faceEuler = new THREE.Euler(0, 0, 0, 'YXZ'));
+		euler.set(-pitch, yaw, 0);
+		const worldQ = (this._faceWorldQ || (this._faceWorldQ = new THREE.Quaternion())).setFromEuler(euler);
 		const parentQ = text.parent.getWorldQuaternion(this._faceParentQ || (this._faceParentQ = new THREE.Quaternion()));
-		text.quaternion.copy(parentQ.clone().invert()).multiply(camQ);
+		text.quaternion.copy(parentQ.invert()).multiply(worldQ);
 	}
 
 	/** Radial menu sits below the gold height ring so the chips clear the heart. */
@@ -1711,6 +1725,7 @@ export class Lesson {
 			this.stage.worldToLocal(world);
 			this.quizHud.position.copy(world);
 		}
+		this.faceHeaderToViewer(this.quizTitle);
 	}
 
 	tickQuizPop(dt) {
