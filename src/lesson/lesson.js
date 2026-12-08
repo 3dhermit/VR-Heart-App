@@ -862,7 +862,6 @@ export class Lesson {
 		const dir = new THREE.Vector3();
 		const cards = [this.prompt?.group, this.feedback?.group, this.goal];
 		if (this.intro?.visible) cards.push(this.intro);
-		if (this.quizHud?.visible) cards.push(this.quizHud);
 		for (const g of cards) {
 			if (!g?.visible) continue;
 			for (let n = 0; n < 16; n++) {
@@ -1490,6 +1489,8 @@ export class Lesson {
 		});
 		this.liftQuizText();
 		this.quizHud.visible = true;
+		this._quizPop = { t: 0, dur: 0.32 };
+		this.quizHud.scale.setScalar(0.86);
 		this.updateQuizDots(n);
 		this.stopLessonAudio();
 		this.bindQuizClip(n);
@@ -1508,7 +1509,7 @@ export class Lesson {
 			const col = i % 2;
 			const row = Math.floor(i / 2);
 			const x = (col === 0 ? -1 : 1) * (bw / 2 + gap / 2);
-			const y = -0.03 - row * (bh + gap);
+			const y = -0.055 - row * (bh + gap);
 			b.position.set(x, y, 0.04);
 			b.userData.locked = null;
 		});
@@ -1518,6 +1519,8 @@ export class Lesson {
 		this.hoverQuizChoice(null);
 		this.quiz = null;
 		this.quizHud.visible = false;
+		this.quizHud.scale.setScalar(1);
+		this._quizPop = null;
 		if (this.quizSpeaker) this.quizSpeaker.visible = false;
 		this.stopLessonAudio();
 		for (const b of this.quizBtns || []) b.visible = false;
@@ -1544,24 +1547,52 @@ export class Lesson {
 		}
 	}
 
-	/** Park the quiz to the viewer-right of the heart, then keep it off the headset. */
+	/**
+	 * Pop the quiz above the heart, on the reader's side, clear of every part.
+	 * The choice grid hangs below the group origin, so the origin sits high enough
+	 * that the lowest button clears the top of the organ.
+	 */
 	placeQuizBesideHeart() {
 		if (!this.quizHud?.visible) return;
 		const box = new THREE.Box3().setFromObject(this.model.group);
 		const c = box.getCenter(new THREE.Vector3());
-		const size = box.getSize(new THREE.Vector3());
-		const span = Math.max(size.x, size.z) * 0.5;
+		const eye = this.camera.getWorldPosition(new THREE.Vector3());
+		const toward = eye.clone().sub(c);
+		toward.y = 0;
+		if (toward.lengthSq() < 1e-8) toward.set(0, 0, 1);
+		toward.normalize();
 		const camQ = this.camera.getWorldQuaternion(new THREE.Quaternion());
-		const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camQ);
-		const cardW = this.quizCardW || 0.46;
-		const gap = 0.06;
-		const pos = c.clone().addScaledVector(right, span + gap + cardW / 2);
-		pos.y = c.y + 0.04;
+		const pos = c.clone();
+		pos.y = box.max.y + 0.02;
+		pos.addScaledVector(toward, 0.22);
 		this.stage.worldToLocal(pos);
 		this.quizHud.position.copy(pos);
 		const parentQ = this.stage.getWorldQuaternion(new THREE.Quaternion());
 		this.quizHud.quaternion.copy(parentQ.invert()).multiply(camQ);
 		this.keepQuizOffHead();
+		const heart = box.clone();
+		heart.expandByScalar(0.04);
+		for (let n = 0; n < 14; n++) {
+			this.quizHud.updateWorldMatrix(true, true);
+			const qbox = new THREE.Box3().setFromObject(this.quizHud);
+			if (!qbox.intersectsBox(heart)) break;
+			const world = this.quizHud.getWorldPosition(new THREE.Vector3());
+			world.y += 0.03;
+			this.stage.worldToLocal(world);
+			this.quizHud.position.copy(world);
+		}
+	}
+
+	tickQuizPop(dt) {
+		if (!this._quizPop || !this.quizHud?.visible) return;
+		this._quizPop.t += dt;
+		const k = Math.min(1, this._quizPop.t / this._quizPop.dur);
+		const e = 1 - (1 - k) ** 3;
+		this.quizHud.scale.setScalar(0.86 + 0.14 * e);
+		if (k >= 1) {
+			this.quizHud.scale.setScalar(1);
+			this._quizPop = null;
+		}
 	}
 
 	/**
@@ -1603,6 +1634,7 @@ export class Lesson {
 		const ok = i === item.answer;
 		this.paintQuizResult(i, ok);
 		if (ok) {
+			ding();
 			this.say(`Quiz ${n + 1} — correct. ${item.why}`, OK);
 			this.playClip(`quiz-why:${n}`);
 			this._quizDone = true;
@@ -1613,6 +1645,7 @@ export class Lesson {
 			});
 			return true;
 		}
+		buzz();
 		this.say(`Quiz ${n + 1} — not that one. ${item.why}`, BAD);
 		this.playClip(`quiz-why:${n}`);
 		return false;
@@ -2485,7 +2518,7 @@ export class Lesson {
 			if (this.intro) this.intro.visible = false;
 		} else {
 			this.tickIntro(dt);
-			this.tickCardFade(dt);
+			if (!this.quiz) this.tickCardFade(dt);
 		}
 		this.tickContinueFade(dt);
 		this.placeContinueOnHeart();
@@ -2493,9 +2526,11 @@ export class Lesson {
 		this.parkPlaceRing();
 		this.parkHeightRing();
 		this.parkHud();
-		if (this.quiz) this.placeQuizBesideHeart();
+		if (this.quiz) {
+			this.tickQuizPop(dt);
+			this.placeQuizBesideHeart();
+		}
 		this.clearCardsFromHeart();
-		if (this.quiz) this.keepQuizOffHead();
 
 		const perHand = {};
 		let best = null;
